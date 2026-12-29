@@ -1,0 +1,194 @@
+'use strict';
+// 核心逻辑测试（node --test）：只用合成资料和程序算出来的结果
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const C = require('../js/core.js').core;
+
+const ROOT = path.join(__dirname, '..');
+
+// 合成一个 PT1801 文件（结构照设备导出的格式，内容是假的）
+function fakeDevice(schedules) {
+  return { deviceConfig: { deviceInfo: { deviceName: 'TEST', firmwareVersion: '0.00' } }, schedules: schedules };
+}
+function fakeSchedule(id, hhmm, days, music) {
+  const m = C.parseTime(hhmm);
+  return { id, title: hhmm.replace(':', '.'), lastModified: 1, timestamp: m * 60, recurrence: days, occurrence: 0,
+    autoResetDryContacts: true, autoResetZoneSelector: true, target: 0,
+    tasks: [{ taskType: 3, taskData: C.encodeMusic(music, 0) }] };
+}
+
+test('parseTime 接受 0800 / 08:00 / 8:00，拒绝错的', () => {
+  assert.strictEqual(C.parseTime('0800'), 480);
+  assert.strictEqual(C.parseTime('08:00'), 480);
+  assert.strictEqual(C.parseTime('8:05'), 485);
+  assert.strictEqual(C.parseTime('2400'), null);
+  assert.strictEqual(C.parseTime('08:60'), null);
+  assert.strictEqual(C.parseTime('abc'), null);
+});
+
+test('08:00 开始：时间表和原 script.js 一样（维护者定）', () => {
+  const tt = C.buildTimetable(480);
+  assert.ok(tt.ok);
+  const j = tt.tables.junior.cells.map(c => C.fmtMin(c.start)).join(' ');
+  assert.strictEqual(j, '08:00 08:35 09:10 09:40 10:15 10:50 10:55 11:30 12:05 12:45 13:20 13:25 14:00 14:35 14:45 15:20');
+  const s = tt.tables.senior.cells.map(c => C.fmtMin(c.start)).join(' ');
+  assert.strictEqual(s, '08:00 08:35 09:10 09:40 10:15 10:50 10:55 11:30 12:10 12:45 13:20 13:25 14:00 14:35 14:45 15:20');
+});
+
+test('晚开始：每晚 5 分钟轮流扣一节，放学时间不变', () => {
+  const tt = C.buildTimetable(C.parseTime('0830'));
+  assert.ok(tt.ok);
+  const cells = tt.tables.junior.cells;
+  assert.strictEqual(cells[0].minutes, 30);
+  assert.strictEqual(C.fmtMin(cells[cells.length - 1].end), '15:55');
+  assert.strictEqual(C.fmtMin(tt.tables.senior.cells.slice(-1)[0].end), '15:55');
+});
+
+test('太早或太晚开始会报错，不会算出负数', () => {
+  assert.ok(!C.buildTimetable(C.parseTime('0730')).ok);
+  assert.ok(!C.buildTimetable(C.parseTime('1300')).ok);
+  assert.ok(!C.buildTimetable(null).ok);
+});
+
+test('音乐文件名 ↔ taskData 来回转换一样，长度固定 50', () => {
+  const d = C.encodeMusic('测试 铃声 01', 0);
+  assert.strictEqual(d.length, 50);
+  assert.strictEqual(d[0], 0);
+  assert.strictEqual(C.decodeMusic(d), '测试 铃声 01');
+});
+
+test('检查：没音乐、没星期、文件名太长都挡下', () => {
+  const ok = { time: 28800, days: 31, title: '08.00', music: 'a' };
+  assert.strictEqual(C.validateRows([ok]).errors.length, 0);
+  assert.strictEqual(C.validateRows([Object.assign({}, ok, { music: '' })]).errors.length, 1);
+  assert.strictEqual(C.validateRows([Object.assign({}, ok, { days: 0 })]).errors.length, 1);
+  assert.strictEqual(C.validateRows([Object.assign({}, ok, { music: '铃'.repeat(17) })]).errors.length, 1);
+  assert.strictEqual(C.validateRows([ok, Object.assign({}, ok)]).warnings.length, 5); // 一至五各重复一次
+});
+
+test('读写合成文件：保留 deviceConfig，铃声内容不变', () => {
+  const dev = fakeDevice([fakeSchedule(0, '09:00', 31, '测试铃'), fakeSchedule(1, '08:00', 63, '测试铃')]);
+  const res = C.parseDeviceFile(JSON.stringify(dev));
+  assert.ok(res.ok);
+  assert.strictEqual(res.rows[0].time, 28800); // 已按时间排序
+  const out = C.buildDeviceFile(res.file, res.rows, 99);
+  assert.deepStrictEqual(out.deviceConfig, dev.deviceConfig);
+  assert.deepStrictEqual(out.schedules.map(s => s.id), [0, 1]);
+  assert.deepStrictEqual(out.schedules[0].tasks, dev.schedules[1].tasks);
+  assert.ok(!C.parseDeviceFile('{').ok);
+  assert.ok(!C.parseDeviceFile('{"a":1}').ok);
+});
+
+// 回归：学校的 PT1801 文件（没有就跳过）。08:00 开始生成的铃必须和原文件完全一样（时间、星期、音乐）
+// 原始备份只在维护者电脑上（不进 git）；网站用的底稿在 template/，去掉了设备序号
+const TEMPLATE = path.join(ROOT, 'PT1801_MkII_29-Dec-26.json');
+const SITE_TEMPLATE = path.join(ROOT, 'template', 'PT1801_MkII_template.json');
+test('回归：08:00 生成的打铃 = 原 PT1801 文件', { skip: !fs.existsSync(TEMPLATE) }, () => {
+  const res = C.parseDeviceFile(fs.readFileSync(TEMPLATE, 'utf8'));
+  assert.ok(res.ok);
+  const bells = C.buildBells(C.buildTimetable(480), C.commonMusic(res.rows));
+  const sig = rows => rows.map(r => r.time + '|' + r.days + '|' + r.music).sort();
+  assert.deepStrictEqual(sig(bells), sig(res.rows));
+  assert.strictEqual(bells.length, 31);
+});
+
+test('回归：没改动就导出 = 原文件逐字节相同（规格书·安全规则）', { skip: !fs.existsSync(TEMPLATE) }, () => {
+  const text = fs.readFileSync(TEMPLATE, 'utf8');
+  const res = C.parseDeviceFile(text);
+  assert.strictEqual(JSON.stringify(C.buildDeviceFile(res.file, res.rows, 123)), text);
+  // 原文件本身应该没有错误
+  assert.deepStrictEqual(C.validateRows(res.rows).errors, []);
+});
+
+test('改过的排程才更新 lastModified；新的接在后面', () => {
+  const dev = fakeDevice([fakeSchedule(0, '09:00', 31, '测试铃'), fakeSchedule(1, '08:00', 63, '测试铃')]);
+  const res = C.parseDeviceFile(JSON.stringify(dev));
+  res.rows[1].music = '测试铃二';
+  res.rows.push({ time: 7 * 3600, days: 31, title: '07.00', music: '测试铃' });
+  const out = C.buildDeviceFile(res.file, res.rows, 999);
+  assert.deepStrictEqual(out.schedules.map(s => [s.id, s.title, s.lastModified]), [[0, '09.00', 999], [1, '08.00', 1], [2, '07.00', 999]]);
+  assert.strictEqual(C.decodeMusic(out.schedules[0].tasks[0].taskData), '测试铃二');
+});
+
+test('检查：名称重复是错误；名称时间和铃的时间不一样是提醒', () => {
+  const a = { time: 28800, days: 31, title: '08.00', music: 'a' };
+  const b = { time: 30000, days: 32, title: '08.00', music: 'a' };
+  const r = C.validateRows([a, b]);
+  assert.strictEqual(r.errors.length, 1);
+  assert.ok(r.warnings.some(w => w.msg.includes('不一样')));
+});
+
+test('导出文件名照设备格式 PT1801_MkII_DD-MMM-YY.json', () => {
+  assert.strictEqual(C.deviceFileName(new Date(2026, 11, 29)), 'PT1801_MkII_29-Dec-26.json');
+});
+
+test('下课、小休可以用不同音乐（维护者 2026-12-29 提出）', () => {
+  const M = { class: '甲', recess: '乙', break: '丙' };
+  const bells = C.buildBells(C.buildTimetable(480), M);
+  const at = t => bells.filter(b => C.fmtSec(b.time) === t).map(b => b.music + '/' + C.daysText(b.days)).join(',');
+  assert.strictEqual(at('09:10'), '乙/一至五');            // 第一个下课
+  assert.strictEqual(at('11:30'), '乙/一至五');            // 初中下课、高中换节 → 下课优先
+  assert.strictEqual(at('12:10'), '乙/一至五');            // 高中下课
+  assert.strictEqual(at('10:50'), '丙/一至五');            // 小休开始
+  assert.strictEqual(at('14:35'), '丙/一至五');
+  assert.strictEqual(at('10:55'), '甲/一至五');            // 小休结束 = 上课
+  assert.strictEqual(at('09:40'), '甲/一至五');            // 下课结束 = 上课
+  assert.strictEqual(at('07:15'), '甲/一至六');            // 固定的铃
+  assert.strictEqual(C.validateRows(bells).errors.length, 0);
+  // 空白 = 和上课一样 → 结果等于全部同一音乐
+  const same = C.buildBells(C.buildTimetable(480), { class: '甲', recess: '', break: '' });
+  assert.deepStrictEqual(same, C.buildBells(C.buildTimetable(480), '甲'));
+});
+
+test('晚开始时星期六的铃和平日下课铃同时间、不同音乐：分开两条，名称不重复', () => {
+  const bells = C.buildBells(C.buildTimetable(C.parseTime('0830')), { class: '甲', recess: '乙', break: '丙' });
+  const at930 = bells.filter(b => C.fmtSec(b.time) === '09:30');
+  assert.deepStrictEqual(at930.map(b => [b.days, b.music]), [[31, '乙'], [32, '甲']]);
+  assert.strictEqual(C.validateRows(bells).errors.length, 0);
+});
+
+test('categoryOf：按时间表认出每条铃的类别', () => {
+  const tt = C.buildTimetable(480);
+  assert.strictEqual(C.categoryOf(tt, C.parseTime('09:10') * 60, 31), 'recess');
+  assert.strictEqual(C.categoryOf(tt, C.parseTime('13:20') * 60, 31), 'break');
+  assert.strictEqual(C.categoryOf(tt, C.parseTime('08:00') * 60, 63), 'class');
+  assert.strictEqual(C.categoryOf(tt, C.parseTime('08:20') * 60, 32), 'fixed');
+  assert.strictEqual(C.categoryOf(tt, C.parseTime('16:00') * 60, 31), '');
+});
+
+test('网站底稿：没有设备序号，其它和原始备份一样（维护者定 2026-12-29）', () => {
+  const site = JSON.parse(fs.readFileSync(SITE_TEMPLATE, 'utf8'));
+  assert.strictEqual(site.deviceConfig.deviceInfo.serialNumber, '');
+  const text = fs.readFileSync(SITE_TEMPLATE, 'utf8');
+  const res = C.parseDeviceFile(text);
+  assert.strictEqual(JSON.stringify(C.buildDeviceFile(res.file, res.rows, 1)), text);
+  if (fs.existsSync(TEMPLATE)) {
+    const orig = JSON.parse(fs.readFileSync(TEMPLATE, 'utf8'));
+    orig.deviceConfig.deviceInfo.serialNumber = '';
+    assert.deepStrictEqual(site, orig);
+  }
+});
+
+test('结构：网站文件里不出现设备序号', () => {
+  const files = ['index.html', 'js/app.js', 'js/core.js', 'css/style.css', 'template/PT1801_MkII_template.json', 'README.md', 'CHANGELOG.md', 'CLAUDE.md'];
+  const serial = fs.existsSync(TEMPLATE) ? JSON.parse(fs.readFileSync(TEMPLATE, 'utf8')).deviceConfig.deviceInfo.serialNumber : null;
+  files.forEach(f => {
+    const t = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    assert.ok(!/"serialNumber":"[^"]+"/.test(t), f + ' 有设备序号');
+    if (serial) assert.ok(!t.includes(serial), f + ' 有设备序号');
+  });
+});
+
+// ---------- 结构测试 ----------
+test('结构：版本号只有一个来源，CHANGELOG 第一条 = 当前版本', () => {
+  const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
+  const m = /^## (\d+\.\d+\.\d+)/m.exec(log);
+  assert.ok(m, 'CHANGELOG 里找不到版本');
+  assert.strictEqual(m[1], C.APP_VERSION);
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const app = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
+  assert.ok(!/\d+\.\d+\.\d+/.test(html.replace(/<meta[^>]*>/g, '')), 'index.html 不应写死版本号');
+  assert.ok(!/['"]v?\d+\.\d+\.\d+['"]/.test(app), 'app.js 不应写死版本号');
+});

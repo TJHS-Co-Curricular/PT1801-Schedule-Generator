@@ -1,0 +1,8 @@
+# PT1801 打铃时间表 — 项目说明
+
+- **本项目例外**：这是放在 GitHub Pages 的纯静态网页，没有 exe、没有后端、没有 `config/`、没有日志；全局规范里打包、config.ini、服务器的部分不适用。
+- 结构：`index.html`、`css/style.css`、`js/core.js`（逻辑，浏览器和 Node 测试共用）、`js/app.js`（界面）、`tests/`（`node --test tests/`）。
+- 版本号唯一来源：`js/core.js` 的 `APP_VERSION`。
+- 网页一打开读 `template/PT1801_MkII_template.json`（设备备份，**`serialNumber` 改成空的**，维护者定 2026-12-29：Restore 时只选恢复排程）。原始备份 `PT1801_MkII_*.json` 含序号，在 `.gitignore`，不可进 git 或网站。
+- PT1801 文件格式（从文件推断）：`timestamp` = 当天秒数；`recurrence` 位 0 = 星期一 … 位 6 = 星期日；`tasks[0].taskType 3` = 播放音乐，`taskData` 50 字节 = 第 1 字节（原文件都是 0）+ UTF-8 文件名 + 补 0。
+- 打铃规则在 `js/core.js` 的 `TIMETABLES`、`FIXED_BELLS`；改规则要先问维护者，并保持测试「08:00 生成 = 原文件」通过（底稿换了就跟着更新）。

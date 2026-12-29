@@ -1,0 +1,12 @@
+Result/
+data/
+output/
+logs/
+cache/
+node_modules/
+*.exe
+# 设备导出的原始备份（含设备序号）不进 git；网站用 template/ 里去掉序号的版本
+PT1801_MkII_*.json
+!template/PT1801_MkII_template.json
+.DS_Store
+Thumbs.db

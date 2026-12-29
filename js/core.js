@@ -1,0 +1,434 @@
+/* 核心逻辑：时间表计算、打铃列表生成、PT1801 JSON 读写。提供：App.core。需要：无（浏览器和 Node 测试共用） */
+(function (App) {
+  'use strict';
+
+  // 版本号唯一来源
+  var APP_VERSION = '1.0.0';
+  var APP_TITLE = 'PT1801 打铃时间表';
+
+  // ---------- 星期（PT1801 的 recurrence 位元）----------
+  // 位 0 = 星期一 … 位 6 = 星期日（由原文件推断：63 = 一至六，31 = 一至五，32 = 只有星期六）
+  var DAY_NAMES = ['一', '二', '三', '四', '五', '六', '日'];
+  var MON_FRI = 31;
+  var SAT = 32;
+  var MON_SAT = 63;
+
+  // ---------- 时间表设置（照原 script.js，维护者定）----------
+  var DEFAULT_START = 8 * 60;         // 默认 08:00 开始第一节
+  var PERIOD0_START = 7 * 60 + 45;    // 第 0 节从 07:45 开始
+  var DEFAULT_DURATION = 35;          // 每节默认 35 分钟
+  var REDUCE_STEP = 5;                // 晚开始时，每晚 5 分钟，轮流从各节扣 5 分钟
+  var MIN_PERIOD = 10;                // 扣到少于 10 分钟就不允许
+
+  var D = DEFAULT_DURATION;
+  var TIMETABLES = {
+    junior: {
+      title: '初中时间表', titleEn: 'Junior Timetable',
+      items: [
+        { key: 'classPeriod', value: D, label: '1' },
+        { key: 'classPeriod', value: D, label: '2' },
+        { key: 'classRecess', value: 30 },
+        { key: 'classPeriod', value: D, label: '3' },
+        { key: 'classPeriod', value: D, label: '4' },
+        { key: 'classBreak', value: 5 },
+        { key: 'classPeriod', value: D, label: '5' },
+        { key: 'classRecess', value: 35 },
+        { key: 'classPeriod', value: 40, label: '6' },
+        { key: 'classPeriod', value: D, label: '7' },
+        { key: 'classBreak', value: 5 },
+        { key: 'classPeriod', value: D, label: '8' },
+        { key: 'classPeriod', value: D, label: '9' },
+        { key: 'classBreak', value: 10 },
+        { key: 'classPeriod', value: D, label: '10' },
+        { key: 'classPeriod', value: D, label: '11' }
+      ]
+    },
+    senior: {
+      title: '高中时间表', titleEn: 'Senior Timetable',
+      items: [
+        { key: 'classPeriod', value: D, label: '1' },
+        { key: 'classPeriod', value: D, label: '2' },
+        { key: 'classRecess', value: 30 },
+        { key: 'classPeriod', value: D, label: '3' },
+        { key: 'classPeriod', value: D, label: '4' },
+        { key: 'classBreak', value: 5 },
+        { key: 'classPeriod', value: D, label: '5' },
+        { key: 'classPeriod', value: 40, label: '6' },
+        { key: 'classRecess', value: 35 },
+        { key: 'classPeriod', value: D, label: '7' },
+        { key: 'classBreak', value: 5 },
+        { key: 'classPeriod', value: D, label: '8' },
+        { key: 'classPeriod', value: D, label: '9' },
+        { key: 'classBreak', value: 10 },
+        { key: 'classPeriod', value: D, label: '10' },
+        { key: 'classPeriod', value: D, label: '11' }
+      ]
+    }
+  };
+
+  // ---------- 打铃规则（由原 PT1801 文件整理，08:00 开始时完全等于原文件）----------
+  // 固定的铃：不随上课时间改变
+  var FIXED_BELLS = [
+    { time: '07:15', days: MON_SAT },
+    { time: '07:25', days: MON_FRI },
+    { time: '07:30', days: MON_SAT },
+    { time: '07:45', days: MON_SAT },
+    { time: '08:00', days: SAT },
+    { time: '08:20', days: SAT },
+    { time: '09:30', days: SAT },
+    { time: '10:00', days: SAT },
+    { time: '10:30', days: SAT },
+    { time: '11:00', days: SAT },
+    { time: '13:00', days: SAT },
+    { time: '17:45', days: MON_FRI },
+    { time: '18:00', days: MON_FRI }
+  ];
+  // 第一个下课结束前几分钟打预备铃（原文件 09:35）
+  var RECESS_WARN_MINUTES = 5;
+
+  // PT1801 每条铃的固定栏位（照原文件）
+  var TASK_PLAY = 3;           // taskType 3 = 播放音乐
+  var TASK_DATA_LEN = 50;      // taskData 长度：第 1 字节 + 文件名（UTF-8）+ 补 0
+  var MUSIC_MAX_BYTES = TASK_DATA_LEN - 2;
+  var MAX_SCHEDULES = 1000;    // 手册：排程上限
+
+  // ---------- 小工具 ----------
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function fmtMin(m) { return pad2(Math.floor(m / 60)) + ':' + pad2(m % 60); }
+
+  function fmtSec(s) { return fmtMin(Math.floor(s / 60)); }
+
+  // "0800" / "08:00" / "8:00" / "8.00" → 分钟；不合法回传 null
+  function parseTime(text) {
+    var t = String(text == null ? '' : text).trim().replace(/[.：]/g, ':');
+    var m = /^(\d{1,2}):?(\d{2})$/.exec(t);
+    if (!m) return null;
+    var h = parseInt(m[1], 10), mi = parseInt(m[2], 10);
+    if (h > 23 || mi > 59) return null;
+    return h * 60 + mi;
+  }
+
+  function daysText(mask) {
+    if (mask === MON_FRI) return '一至五';
+    if (mask === MON_SAT) return '一至六';
+    if (mask === 127) return '每天';
+    var out = [];
+    for (var i = 0; i < 7; i++) if (mask & (1 << i)) out.push(DAY_NAMES[i]);
+    return out.join('、') || '（没有）';
+  }
+
+  function utf8Encode(s) {
+    if (typeof TextEncoder !== 'undefined') return Array.from(new TextEncoder().encode(s));
+    return Array.from(Buffer.from(s, 'utf8'));
+  }
+
+  function utf8Decode(bytes) {
+    var u8 = new Uint8Array(bytes);
+    if (typeof TextDecoder !== 'undefined') return new TextDecoder('utf-8').decode(u8);
+    return Buffer.from(u8).toString('utf8');
+  }
+
+  // ---------- 时间表 ----------
+  // 回传 { ok, error, startMin, tables: { junior: { cells: [...] }, senior: ... } }
+  function buildTimetable(startMin) {
+    if (startMin == null) return { ok: false, error: '时间格式不对。请输入 24 小时制，例如 0800 或 08:00。' };
+    if (startMin < PERIOD0_START) {
+      return { ok: false, error: '开始上课时间不能早于 ' + fmtMin(PERIOD0_START) + '（第 0 节从 ' + fmtMin(PERIOD0_START) + ' 开始）。' };
+    }
+    var delayed = Math.floor(Math.max(0, startMin - DEFAULT_START) / REDUCE_STEP);
+    var tables = {};
+    var keys = Object.keys(TIMETABLES);
+    for (var k = 0; k < keys.length; k++) {
+      var name = keys[k];
+      var items = TIMETABLES[name].items;
+      var periodCount = items.filter(function (x) { return x.key === 'classPeriod'; }).length;
+      var cut = new Array(periodCount).fill(0);
+      for (var i = 0; i < delayed; i++) cut[i % periodCount] += 1;
+
+      var cells = [];
+      var t = startMin, p = 0;
+      for (var j = 0; j < items.length; j++) {
+        var it = items[j];
+        var len = it.value;
+        if (it.key === 'classPeriod') { len = it.value - cut[p] * REDUCE_STEP; p++; }
+        if (it.key === 'classPeriod' && len < MIN_PERIOD) {
+          return { ok: false, error: '开始得太晚：第 ' + it.label + ' 节只剩 ' + len + ' 分钟（最少 ' + MIN_PERIOD + ' 分钟）。请改早一点。' };
+        }
+        cells.push({ key: it.key, label: it.label || '', start: t, end: t + len, minutes: len });
+        t += len;
+      }
+      tables[name] = { title: TIMETABLES[name].title, titleEn: TIMETABLES[name].titleEn, cells: cells };
+    }
+    return { ok: true, startMin: startMin, delayed: delayed, tables: tables };
+  }
+
+  // ---------- 由时间表生成打铃列表 ----------
+  // 铃的类别：class = 上课 / 换节 / 放学 / 预备铃；recess = 下课；break = 小休；fixed = 固定的铃
+  var CATEGORY_NAMES = { 'class': '上课', recess: '下课', 'break': '小休', fixed: '固定' };
+
+  // 星期一至五按时间表打的铃：{ 分钟: { cat, tag } }
+  // 同一时间初中、高中不一样时（例 11:30 初中下课、高中换节）：下课 > 小休 > 上课
+  function timePoints(tt) {
+    var points = {};
+    function mark(min, who, what) {
+      var p = points[min] || (points[min] = { junior: {}, senior: {} });
+      if (who) p[who][what] = true;
+    }
+    mark(tt.startMin, null);
+    var firstRecessEnd = null;
+    Object.keys(tt.tables).forEach(function (who) {
+      tt.tables[who].cells.forEach(function (c, idx, arr) {
+        if (c.key === 'classBreak') return; // 小休开始 = 前一节结束，小休结束 = 下一节开始
+        mark(c.start, who, c.key === 'classRecess' ? 'recessStart' : 'class');
+        var next = arr[idx + 1];
+        if (c.key === 'classRecess') mark(c.end, who, 'recessEnd');
+        else if (next && next.key === 'classBreak') mark(c.end, who, 'breakStart');
+        else if (!next) mark(c.end, who, 'end');
+        if (c.key === 'classRecess' && firstRecessEnd === null) firstRecessEnd = c.end;
+      });
+    });
+
+    var out = {};
+    Object.keys(points).forEach(function (k) {
+      var min = Number(k), p = points[min];
+      var jb = !!p.junior.recessStart, sb = !!p.senior.recessStart;
+      var je = !!p.junior.recessEnd, se = !!p.senior.recessEnd;
+      var tag = '';
+      if (jb && sb) tag = 'Break';
+      else if (jb) tag = 'JuniorBreak';
+      else if (sb) tag = 'SeniorBreak';
+      else if (je && !se) tag = 'JuniorClass';
+      else if (se && !je) tag = 'SeniorClass';
+      var cat = (jb || sb) ? 'recess' : (p.junior.breakStart || p.senior.breakStart) ? 'break' : 'class';
+      out[min] = { cat: cat, tag: tag };
+    });
+    if (firstRecessEnd !== null) {
+      var w = firstRecessEnd - RECESS_WARN_MINUTES;
+      if (!out[w]) out[w] = { cat: 'class', tag: '' };
+    }
+    return out;
+  }
+
+  // music：一个文件名（全部一样），或 { class, recess, break }（空白 = 和 class 一样）
+  function musicFor(music, cat) {
+    if (typeof music === 'string') return music;
+    var m = music || {};
+    return (cat === 'recess' && m.recess) || (cat === 'break' && m['break']) || m['class'] || '';
+  }
+
+  // 一条铃属于哪一类（用来显示和「按类别套用音乐」）；认不出来回传 ''
+  function categoryOf(tt, time, days) {
+    var min = Math.floor(time / 60);
+    if (days & MON_FRI) {
+      var p = timePoints(tt)[min];
+      if (p) return p.cat;
+    }
+    for (var i = 0; i < FIXED_BELLS.length; i++) {
+      if (parseTime(FIXED_BELLS[i].time) === min && (FIXED_BELLS[i].days & days)) return 'fixed';
+    }
+    return '';
+  }
+
+  // 回传 [{ time(秒), days, title, music, kind, cat }]，按时间排序；同一时间同一音乐的会合并星期
+  function buildBells(tt, music) {
+    var list = [];
+    FIXED_BELLS.forEach(function (b) {
+      list.push({ min: parseTime(b.time), days: b.days, kind: 'fixed', cat: 'fixed', tag: '' });
+    });
+    var points = timePoints(tt);
+    Object.keys(points).forEach(function (k) {
+      list.push({ min: Number(k), days: MON_FRI, kind: 'auto', cat: points[k].cat, tag: points[k].tag });
+    });
+
+    // 合并同一时间、同一音乐的铃（音乐不同就分开两条）
+    var merged = {}, order = [];
+    list.forEach(function (b) {
+      var mu = musicFor(music, b.cat);
+      var key = b.min + '|' + mu;
+      var m = merged[key];
+      if (!m) { merged[key] = { min: b.min, days: b.days, kind: b.kind, cat: b.cat, tag: b.tag, music: mu }; order.push(key); return; }
+      m.days |= b.days;
+      if (b.kind === 'auto') { m.kind = 'auto'; m.cat = b.cat; }
+      if (!m.tag && b.tag) m.tag = b.tag;
+    });
+    var titles = {};
+    return order.map(function (k) { return merged[k]; })
+      .sort(function (a, b) { return a.min - b.min || a.days - b.days; })
+      .map(function (b) {
+        var title = fmtMin(b.min).replace(':', '.') + (b.tag ? '-' + b.tag : '');
+        if (titles[title]) title += b.days === SAT ? '-Sat' : '-' + (titles[title] + 1); // 名称不能重复
+        titles[title] = (titles[title] || 0) + 1;
+        return { time: b.min * 60, days: b.days, title: title, music: b.music, kind: b.kind, cat: b.cat };
+      });
+  }
+
+  // ---------- 音乐文件名 ↔ taskData ----------
+  function encodeMusic(name, prefix) {
+    var bytes = utf8Encode(name);
+    var out = new Array(TASK_DATA_LEN).fill(0);
+    out[0] = prefix || 0;
+    for (var i = 0; i < bytes.length && i < MUSIC_MAX_BYTES; i++) out[i + 1] = bytes[i];
+    return out;
+  }
+
+  function decodeMusic(taskData) {
+    var bytes = (taskData || []).slice(1);
+    var end = bytes.indexOf(0);
+    if (end >= 0) bytes = bytes.slice(0, end);
+    return utf8Decode(bytes);
+  }
+
+  function musicBytes(name) { return utf8Encode(name || '').length; }
+
+  // ---------- 读 PT1801 文件 ----------
+  // 回传 { ok, error, file(原文件), rows }
+  function parseDeviceFile(text) {
+    var data;
+    try { data = JSON.parse(text); } catch (e) {
+      return { ok: false, error: '文件不是正确的 JSON（' + e.message + '）。请用 PT1801 软件重新导出。' };
+    }
+    if (!data || !Array.isArray(data.schedules)) {
+      return { ok: false, error: '这个文件里找不到打铃设置（schedules）。请确认是 PT1801 导出的文件。' };
+    }
+    var rows = data.schedules.map(function (s, idx) {
+      var task = (s.tasks || [])[0];
+      var isPlay = task && task.taskType === TASK_PLAY && s.tasks.length === 1;
+      return {
+        time: s.timestamp,
+        days: s.recurrence,
+        title: s.title || '',
+        music: isPlay ? decodeMusic(task.taskData) : '',
+        kind: 'file',
+        lastModified: s.lastModified,
+        rawTasks: isPlay ? null : s.tasks, // 不是「播放音乐」的任务，原样保留
+        prefix: isPlay ? (task.taskData[0] || 0) : 0,
+        orig: s,          // 原排程（导出时保留不认识的键和键的顺序）
+        origIndex: idx    // 原文件里的位置
+      };
+    }).sort(function (a, b) { return a.time - b.time || a.days - b.days; });
+    return { ok: true, file: data, rows: rows };
+  }
+
+  // 文件里最常用的音乐
+  function commonMusic(rows) {
+    var count = {}, best = '', n = 0;
+    rows.forEach(function (r) {
+      if (!r.music) return;
+      count[r.music] = (count[r.music] || 0) + 1;
+      if (count[r.music] > n) { n = count[r.music]; best = r.music; }
+    });
+    return best;
+  }
+
+  // ---------- 检查 ----------
+  // 回传 { errors: [{row, msg}], warnings: [...] }；有 errors 就整批不导出
+  function validateRows(rows) {
+    var errors = [], warnings = [];
+    var seen = {}, titles = {};
+    if (rows.length > MAX_SCHEDULES) errors.push({ row: 0, msg: '排程太多（' + rows.length + ' 个，最多 ' + MAX_SCHEDULES + '）' });
+    rows.forEach(function (r, i) {
+      var n = i + 1;
+      if (typeof r.time !== 'number' || r.time < 0 || r.time >= 86400 || isNaN(r.time)) errors.push({ row: n, msg: '时间不对' });
+      if (!r.days) errors.push({ row: n, msg: '没有选星期' });
+      if (!r.rawTasks) {
+        var b = musicBytes(r.music);
+        if (!r.music || !r.music.trim()) errors.push({ row: n, msg: '没有填音乐' });
+        else if (b > MUSIC_MAX_BYTES) errors.push({ row: n, msg: '音乐文件名太长（' + b + ' 字节，最多 ' + MUSIC_MAX_BYTES + '；一个中文字算 3 字节）' });
+      }
+      var title = (r.title || '').trim();
+      if (!title) errors.push({ row: n, msg: '没有名称' });
+      else {
+        if (titles[title]) errors.push({ row: n, msg: '名称「' + title + '」和第 ' + titles[title] + ' 条重复（PT1801 规定名称不能重复）' });
+        else titles[title] = n;
+        if (utf8Encode(title).length > 18) warnings.push({ row: n, msg: '名称超过 18 字节（原文件最长 18），设备上可能显示不完整' });
+        var tm = /^(\d{2})[.:](\d{2})/.exec(title);
+        if (tm && parseTime(tm[1] + ':' + tm[2]) * 60 !== r.time) warnings.push({ row: n, msg: '名称开头的时间「' + tm[1] + '.' + tm[2] + '」和铃的时间 ' + fmtSec(r.time) + ' 不一样' });
+      }
+      if (r.time < 6 * 3600 || r.time > 19 * 3600) warnings.push({ row: n, msg: fmtSec(r.time) + ' 在 06:00 前或 19:00 后，请确认没有打错' });
+      for (var d = 0; d < 7; d++) {
+        if (!(r.days & (1 << d))) continue;
+        var key = r.time + '|' + d;
+        if (seen[key]) warnings.push({ row: n, msg: '星期' + DAY_NAMES[d] + ' ' + fmtSec(r.time) + ' 和第 ' + seen[key] + ' 条重复' });
+        else seen[key] = n;
+      }
+    });
+    return { errors: errors, warnings: warnings };
+  }
+
+  // ---------- 写 PT1801 文件 ----------
+  // base = 原文件（保留 deviceConfig 等其它内容）；nowSec = 现在的 Unix 秒数
+  // 顺序：原文件里有的照原位置，新的接在后面按时间排；没改过就和原文件逐字节相同
+  function buildDeviceFile(base, rows, nowSec) {
+    var sorted = rows.slice().sort(function (a, b) {
+      var ai = a.origIndex == null ? Infinity : a.origIndex, bi = b.origIndex == null ? Infinity : b.origIndex;
+      if (ai !== bi) return ai - bi;
+      return a.time - b.time || a.days - b.days;
+    });
+    var schedules = sorted.map(function (r, i) {
+      var tasks = r.rawTasks || [{ taskType: TASK_PLAY, taskData: encodeMusic(r.music.trim(), r.prefix) }];
+      var orig = r.orig;
+      if (orig && sameRow(rowFromSchedule(orig), r)) {
+        var keep = {};
+        Object.keys(orig).forEach(function (k) { keep[k] = orig[k]; });
+        keep.id = i;
+        return keep;
+      }
+      var fresh = {
+        id: i,
+        title: r.title.trim(),
+        lastModified: nowSec,
+        timestamp: r.time,
+        recurrence: r.days,
+        occurrence: 0,
+        autoResetDryContacts: true,
+        autoResetZoneSelector: true,
+        target: 0,
+        tasks: tasks
+      };
+      if (!orig) return fresh;
+      // 改过的原排程：保留原来的键和顺序，只换改到的值
+      var out = {};
+      Object.keys(orig).forEach(function (k) { out[k] = k in fresh ? fresh[k] : orig[k]; });
+      Object.keys(fresh).forEach(function (k) { if (!(k in out)) out[k] = fresh[k]; });
+      out.occurrence = orig.occurrence; out.autoResetDryContacts = orig.autoResetDryContacts;
+      out.autoResetZoneSelector = orig.autoResetZoneSelector; out.target = orig.target;
+      return out;
+    });
+    var out = {};
+    Object.keys(base || {}).forEach(function (k) { out[k] = base[k]; });
+    out.schedules = schedules;
+    return out;
+  }
+
+  function rowFromSchedule(s) {
+    var task = (s.tasks || [])[0];
+    var isPlay = task && task.taskType === TASK_PLAY && s.tasks.length === 1;
+    return { time: s.timestamp, days: s.recurrence, title: s.title || '', music: isPlay ? decodeMusic(task.taskData) : '' };
+  }
+
+  // 导出文件名：照 PT1801 自己的格式 PT1801_MkII_DD-MMM-YY.json
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function deviceFileName(d) {
+    return 'PT1801_MkII_' + pad2(d.getDate()) + '-' + MONTHS[d.getMonth()] + '-' + pad2(d.getFullYear() % 100) + '.json';
+  }
+
+  // 两行是不是一样（用来标出改过的）
+  function sameRow(a, b) {
+    return a.time === b.time && a.days === b.days && a.title === b.title && a.music === b.music;
+  }
+
+  App.core = {
+    APP_VERSION: APP_VERSION, APP_TITLE: APP_TITLE,
+    DAY_NAMES: DAY_NAMES, MON_FRI: MON_FRI, SAT: SAT, MON_SAT: MON_SAT,
+    DEFAULT_START: DEFAULT_START, PERIOD0_START: PERIOD0_START, MUSIC_MAX_BYTES: MUSIC_MAX_BYTES,
+    TIMETABLES: TIMETABLES, FIXED_BELLS: FIXED_BELLS,
+    pad2: pad2, fmtMin: fmtMin, fmtSec: fmtSec, parseTime: parseTime, daysText: daysText,
+    buildTimetable: buildTimetable, buildBells: buildBells, timePoints: timePoints,
+    musicFor: musicFor, categoryOf: categoryOf, CATEGORY_NAMES: CATEGORY_NAMES,
+    encodeMusic: encodeMusic, decodeMusic: decodeMusic, musicBytes: musicBytes,
+    parseDeviceFile: parseDeviceFile, commonMusic: commonMusic,
+    validateRows: validateRows, buildDeviceFile: buildDeviceFile, sameRow: sameRow,
+    deviceFileName: deviceFileName
+  };
+})(typeof window !== 'undefined' ? (window.App = window.App || {}) : module.exports);
