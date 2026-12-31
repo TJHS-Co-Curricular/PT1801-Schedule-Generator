@@ -2,7 +2,7 @@
 
 - **本项目例外**：这是放在 GitHub Pages 的纯静态网页，没有 exe、没有后端、没有 `config/`、没有日志；全局规范里打包、config.ini、服务器的部分不适用。
 - 网页分两页（同一个 index.html，用 `#bells` 切换，`body[data-page]`）：首页「排打铃」= 新手三步（选星期和时间 → 结果说明 + 时间表 → 下载 + 改回平常），给负责时间的同事用；`#bells`「进阶」= 铃声文件名、导入、逐条修改、前后对比，给懂 PT1801 的人。新手页不要加技术词。
-- 不保存草稿、不吃缓存（维护者定 2026-12-31）：每次打开都从底稿重新开始，`localStorage` 只存主题；index.html 用 `Date.now()` 参数载入 css / js。
+- 不保存草稿、不吃缓存（维护者定 2026-12-31）：每次打开都从底稿重新开始，`localStorage` 只存主题；index.html 用 `Date.now()` 参数载入 css / js。改了还没下载就离开 → `beforeunload` 先问（`hasUndownloadedChanges`）。
 - 结构：`index.html`、`css/style.css`、`js/core.js`（逻辑，浏览器和 Node 测试共用）、`js/app.js`（界面）、`tests/`（`node --test tests/`）。
 - 版本号唯一来源：`js/core.js` 的 `APP_VERSION`。
 - 网页一打开读 `template/PT1801_MkII_template.json`（设备备份，**`serialNumber` 改成空的**，维护者定 2026-12-29：Restore 时只选恢复排程）。原始备份 `PT1801_MkII_*.json` 含序号，在 `.gitignore`，不可进 git 或网站。

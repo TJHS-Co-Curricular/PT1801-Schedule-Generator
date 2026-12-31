@@ -14,6 +14,7 @@
     fileRows: [],        // 原文件的打铃（用来比较哪些改过）
     rows: [],            // 现在的打铃列表
     lastGenerated: null, // 上次按「生成」得到的列表
+    downloadedSig: null, // 上次下载时的列表（用来判断有没有改了还没下载）
     startText: '08:00',
     lateDays: C.DEFAULT_LATE_DAYS, // 晚开始的星期（位元）；每次打开网页都回到默认（只有星期一）
     tt: null,            // 目前一星期的时间表（buildWeek，用来判断每条铃是哪一类）
@@ -330,6 +331,13 @@
   }
 
   // ---------- 生成 ----------
+  // 打铃列表和底稿不一样，而且这个样子还没下载过 → 离开前要问（维护者定 2026-12-31）
+  function hasUndownloadedChanges() {
+    if (!state.base) return false;
+    var now = rowsSignature(state.rows);
+    return now !== rowsSignature(state.fileRows) && now !== state.downloadedSig;
+  }
+
   function rowsSignature(rows) {
     return rows.map(function (r) { return r.time + '|' + r.days + '|' + r.title + '|' + r.music; }).sort().join('\n');
   }
@@ -429,6 +437,7 @@
     state.base = res.file;
     state.baseName = name;
     state.fileRows = res.rows.map(withUid);
+    state.downloadedSig = null;
     state.lastGenerated = null;
     // 每一类的音乐照文件里最常用的（按 08:00 或输入的开始时间判断类别）
     var found = C.musicByCategory(currentTT(), res.rows);
@@ -461,6 +470,7 @@
     var filename = C.deviceFileName(new Date());
     var text = JSON.stringify(out);
     var done = function () {
+      state.downloadedSig = rowsSignature(rows);
       showMsg('good', '✔ 已下载 ' + filename + '（' + rows.length + ' 条铃' +
         (check.warnings.length ? '，有 ' + check.warnings.length + ' 个提醒，请看黄字' : '') + '）。用 PT1801 的 Restore 导入，只选恢复打铃排程。', true);
     };
@@ -622,6 +632,12 @@
     $('printBtn').addEventListener('click', function () { window.print(); });
 
     OLD_DRAFT_KEYS.forEach(lsRemove);
+    // 改了还没下载就关网页 / 重新整理：浏览器先问「确定要离开吗？」
+    window.addEventListener('beforeunload', function (e) {
+      if (!hasUndownloadedChanges()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
     var tt = C.buildWeek(C.parseTime($('startTime').value) || C.DEFAULT_START, readLateDays());
     if (!tt.ok) tt = C.buildWeek(C.DEFAULT_START);
     renderTimetable(tt);

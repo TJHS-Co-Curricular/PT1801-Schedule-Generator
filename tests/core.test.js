@@ -306,6 +306,7 @@ test('结构：每次打开都重新开始，不保存草稿；css / js 加时�
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.ok(!/saveDraft|restoreDraft|DRAFT_KEY\b/.test(app), 'app.js 不应再保存 / 读取草稿');
   assert.ok(/OLD_DRAFT_KEYS\.forEach\(lsRemove\)/.test(app), '打开时要清掉旧草稿');
+  assert.ok(/beforeunload[\s\S]*hasUndownloadedChanges/.test(app), '改了还没下载，离开前要问');
   assert.ok(/css\/style\.css\?t=' \+ Date\.now\(\)/.test(html));
   assert.ok(/js\/core\.js\?t=/.test(html) && /js\/app\.js\?t=/.test(html));
 });
