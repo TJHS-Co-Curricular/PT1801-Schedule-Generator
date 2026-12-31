@@ -6,7 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>PT1801 打铃时间表</title>
     <meta name="claude:search" content="学校打铃机 PT1801 的时间表与打铃设置生成器。输入开始上课时间，自动算出初中、高中时间表和每天的打铃列表，可以逐条修改时间、星期和音乐，再下载 JSON 导入打铃机。界面是蓝色顶栏、卡片和可编辑的表格。">
-    <link rel="stylesheet" href="css/style.css">
+    <!-- 每次打开都拿最新版：网页本身不缓存，css / js 加上时间参数（维护者定 2026-12-31） -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <script>document.write('<link rel="stylesheet" href="css/style.css?t=' + Date.now() + '">');</script>
+    <noscript><link rel="stylesheet" href="css/style.css"></noscript>
     <script>try { var t = localStorage.getItem('pt1801.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) { }</script>
 </head>
 
@@ -201,7 +206,7 @@
                 <li>铃声分四种：<b>上课</b>（上课、下课、小休、换节、预备铃）、<b>放学</b>（平日 15:55、星期四 15:20、星期六 10:30 和 13:00）、<b>晨读</b>（07:45）、<b>关门</b>（17:45、18:00）。
                     音乐文件名只在进阶页上方填一次，每条铃选铃声就好；改了，所有同一种铃声的铃一起换。特别的铃选「其它（自己填）」。</li>
                 <li>网页一打开就载入学校目前的打铃设置（31.12.2026 的备份，没有设备序号）。设备设置改过的话，先在打铃机软件导出，再在进阶页「导入别的 PT1801 文件」。</li>
-                <li>改到一半关掉网页也没关系，下次打开会自动接着用（只存在这台电脑的浏览器里）。</li>
+                <li>每次打开网页都会重新开始：载入最新版程序和学校底稿，08:00、星期一。改到一半关掉网页，改过的不会留下。</li>
             </ol>
             <p class="hint">固定的铃（07:15、07:25、07:30、07:45、17:45、18:00 和星期六的铃）不随上课时间改变；第一个下课结束前 5 分钟打预备铃。
                 所有资料只在你的浏览器里处理，不会上传到任何地方。</p>
@@ -212,8 +217,12 @@
         <span id="footerText"></span>
     </footer>
 
-    <script src="js/core.js"></script>
-    <script src="js/app.js"></script>
+    <script>
+        (function () {
+            var t = Date.now();
+            document.write('<script src="js/core.js?t=' + t + '"><\/script><script src="js/app.js?t=' + t + '"><\/script>');
+        })();
+    </script>
 </body>
 
 </html>

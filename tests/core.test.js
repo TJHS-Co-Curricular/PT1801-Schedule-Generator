@@ -301,6 +301,15 @@ test('结构：网站文件里不出现设备序号', () => {
 });
 
 // ---------- 结构测试 ----------
+test('结构：每次打开都重新开始，不保存草稿；css / js 加时间参数不吃缓存（维护者定 2026-12-31）', () => {
+  const app = fs.readFileSync(path.join(ROOT, 'js', 'app.js'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(!/saveDraft|restoreDraft|DRAFT_KEY\b/.test(app), 'app.js 不应再保存 / 读取草稿');
+  assert.ok(/OLD_DRAFT_KEYS\.forEach\(lsRemove\)/.test(app), '打开时要清掉旧草稿');
+  assert.ok(/css\/style\.css\?t=' \+ Date\.now\(\)/.test(html));
+  assert.ok(/js\/core\.js\?t=/.test(html) && /js\/app\.js\?t=/.test(html));
+});
+
 test('结构：版本号只有一个来源，CHANGELOG 第一条 = 当前版本', () => {
   const log = fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8');
   const m = /^## (\d+\.\d+\.\d+)/m.exec(log);

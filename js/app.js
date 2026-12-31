@@ -4,7 +4,8 @@
   var C = App.core;
 
   var TEMPLATE_URL = 'template/PT1801_MkII_template.json'; // 学校设备的打铃设置（已去掉设备序号）
-  var DRAFT_KEY = 'pt1801.draft.v2'; // v2：2026-12-31 换底稿和音乐类别，旧草稿不再接着用
+  // 以前版本保存草稿用的键：现在每次打开都重新开始，打开时把它们清掉（维护者定 2026-12-31）
+  var OLD_DRAFT_KEYS = ['pt1801.draft.v1', 'pt1801.draft.v2'];
   var THEME_KEY = 'pt1801.theme';
 
   var state = {
@@ -33,6 +34,7 @@
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 无痕模式等：忽略 */ } }
+  function lsRemove(k) { try { localStorage.removeItem(k); } catch (e) { /* 忽略 */ } }
 
   function withUid(r) { var o = Object.assign({}, r); o.uid = nextUid++; return o; }
 
@@ -271,13 +273,6 @@
       .map(function (m) { return '<option value="' + esc(m) + '">'; }).join('');
   }
 
-  function saveDraft() {
-    lsSet(DRAFT_KEY, JSON.stringify({
-      v: 2, baseName: state.baseName, base: state.base, startText: state.startText, music: state.music,
-      rows: state.rows.map(function (r) { var o = Object.assign({}, r); delete o.uid; return o; })
-    }));
-  }
-
   function findRow(uid) {
     for (var i = 0; i < state.rows.length; i++) if (state.rows[i].uid === uid) return state.rows[i];
     return null;
@@ -292,7 +287,6 @@
     else if (f === 'music') r.music = el.value;
     else return;
     tr.className = isUnchanged(r) ? '' : 'changed';
-    saveDraft();
   }
 
   function onBellChange(e) {
@@ -318,7 +312,6 @@
     } else if (f === 'title') {
       r.title = el.value.trim();
     } else return;
-    saveDraft();
     renderBells();
   }
 
@@ -332,7 +325,6 @@
     }
     var uid = Number(el.closest('tr').getAttribute('data-uid'));
     state.rows = state.rows.filter(function (r) { return r.uid !== uid; });
-    saveDraft();
     renderBells();
     showMsg('good', '已删除一条铃。');
   }
@@ -423,7 +415,6 @@
       return withUid(b);
     });
     state.lastGenerated = rowsSignature(state.rows);
-    saveDraft();
     refreshMusicList();
     renderBells();
     var mask = C.changedDays(state.fileRows, state.rows);
@@ -432,20 +423,18 @@
   }
 
   // ---------- 导入 / 导出 ----------
-  function loadFile(text, name, fromDraft) {
+  function loadFile(text, name) {
     var res = C.parseDeviceFile(text);
     if (!res.ok) { showMsg('bad', '[错误] ' + name + '：' + res.error, true); return false; }
     state.base = res.file;
     state.baseName = name;
     state.fileRows = res.rows.map(withUid);
-    if (!fromDraft) {
-      state.lastGenerated = null;
-      // 每一类的音乐照文件里最常用的（按 08:00 或输入的开始时间判断类别）
-      var found = C.musicByCategory(currentTT(), res.rows);
-      if (found['class']) { state.music = found; showMusic(); }
-      state.rows = res.rows.map(withUid);
-      state.roleFixed = assignRoles(state.rows);
-    }
+    state.lastGenerated = null;
+    // 每一类的音乐照文件里最常用的（按 08:00 或输入的开始时间判断类别）
+    var found = C.musicByCategory(currentTT(), res.rows);
+    if (found['class']) { state.music = found; showMusic(); }
+    state.rows = res.rows.map(withUid);
+    state.roleFixed = assignRoles(state.rows);
     renderFileInfo();
     return true;
   }
@@ -496,8 +485,8 @@
     var file = e.target.files[0]; if (!file) return;
     var reader = new FileReader();
     reader.onload = function () {
-      if (loadFile(String(reader.result), file.name, false)) {
-        saveDraft(); refreshMusicList(); renderBells();
+      if (loadFile(String(reader.result), file.name)) {
+        refreshMusicList(); renderBells();
         var tt = readStart(); if (tt) renderTimetable(tt);
         showMsg('good', '✔ 已导入 ' + file.name + '：' + state.fileRows.length + ' 条铃。' + roleFixedText(state.roleFixed));
       }
@@ -518,7 +507,7 @@
     state.rows = state.fileRows.map(function (r) { var o = withUid(r); delete o.role; return o; });
     var n = assignRoles(state.rows);
     state.lastGenerated = null;
-    saveDraft(); renderBells();
+    renderBells();
     showMsg('good', '✔ 已恢复为 ' + state.baseName + ' 的打铃列表。' + roleFixedText(n));
   }
 
@@ -528,7 +517,7 @@
     var r = withUid({ time: t, days: C.MON_FRI, title: C.fmtSec(t).replace(':', '.'), music: '', kind: 'custom', prefix: 0, role: 'class' });
     C.applyRoles([r], state.music);
     state.rows.push(r);
-    sortRows(); saveDraft(); refreshMusicList();
+    sortRows(); refreshMusicList();
     $('filter').value = 'all';
     renderBells();
     var tr = document.querySelector('tr[data-uid="' + state.rows.filter(function (r) { return r.kind === 'custom'; }).pop().uid + '"] input.time');
@@ -539,7 +528,7 @@
   function onMusicChange() {
     var m = readMusic(); if (!m) return;
     var n = C.applyRoles(state.rows, m);
-    saveDraft(); refreshMusicList(); renderBells();
+    refreshMusicList(); renderBells();
     showMsg('good', n ? '✔ 已按铃声角色换了 ' + n + ' 条铃的音乐。' : '音乐已保存（没有铃要换）。');
   }
 
@@ -588,22 +577,6 @@
 
 
   // ---------- 启动 ----------
-  function restoreDraft() {
-    var raw = lsGet(DRAFT_KEY); if (!raw) return false;
-    try {
-      var d = JSON.parse(raw);
-      if (!d || d.v !== 2 || !d.base || !Array.isArray(d.rows)) return false;
-      if (!loadFile(JSON.stringify(d.base), d.baseName || '上次的底稿', true)) return false;
-      state.music = d.music || {};
-      state.startText = d.startText || '08:00';
-      showMusic();
-      $('startTime').value = state.startText;
-      state.rows = d.rows.map(withUid);
-      assignRoles(state.rows);
-      return true;
-    } catch (e) { return false; }
-  }
-
   // claude.ai 预览专用（GitHub Pages 上没有 window.claude，照常用浏览器下载）
   var hostDownloads = null;
   function initHost() {
@@ -648,30 +621,27 @@
     $('importFile').addEventListener('change', onImport);
     $('printBtn').addEventListener('click', function () { window.print(); });
 
-    var restored = restoreDraft();
+    OLD_DRAFT_KEYS.forEach(lsRemove);
     var tt = C.buildWeek(C.parseTime($('startTime').value) || C.DEFAULT_START, readLateDays());
     if (!tt.ok) tt = C.buildWeek(C.DEFAULT_START);
     renderTimetable(tt);
 
-    if (restored) {
-      refreshMusicList(); renderBells();
-      showMsg('good', '已接着上次的编辑（' + state.rows.length + ' 条铃）。要重新开始，按「恢复为原文件」或导入新文件。');
-      return;
-    }
     fetch(TEMPLATE_URL, { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
       .then(function (text) {
-        if (loadFile(text, TEMPLATE_URL, false)) {
-          saveDraft(); refreshMusicList(); renderBells();
+        if (loadFile(text, TEMPLATE_URL)) {
+          refreshMusicList(); renderBells();
           if (state.roleFixed) showMsg('warn', roleFixedText(state.roleFixed), true);
         }
       })
       .catch(function () {
         renderFileInfo(); renderBells();
-        showMsg('warn', '读不到内置的 PT1801 文件（直接双击打开 index.html 时会这样）。请按「导出 / 导入」里的「导入别的 PT1801 文件」，选设备导出的 JSON。', true);
+        showMsg('warn', '读不到内置的 PT1801 文件（直接双击打开 index.html 时会这样）。请到「进阶」页按「导入别的 PT1801 文件」，选设备导出的 JSON。', true);
       });
   }
 
   App.ui = { start: start };
-  document.addEventListener('DOMContentLoaded', start);
+  // 程序是加了时间参数动态载入的，可能在 DOMContentLoaded 之后才执行
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
 })((window.App = window.App || {}));
