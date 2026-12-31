@@ -205,3 +205,22 @@ h3.sub { margin: 14px 0 0; font-size: 14px; color: var(--text-2); }
 .tag.cmp-changed { background: var(--warn-soft); color: var(--warn); }
 .tag.cmp-new { background: var(--good-soft); color: var(--good); }
 .tag.cmp-removed { background: var(--bad-soft); color: var(--bad); }
+
+/* 界面整理（1.3.0）：少框线、少颜色 */
+.hint.small { font-size: 12.5px; margin-top: 8px; }
+h3.sub .sub-hint { font-weight: normal; font-size: 12.5px; color: var(--muted); margin-left: 8px; }
+/* 打铃列表：输入框平时没有框，鼠标移上去或点进去才显示 */
+.bells input[type="text"], .bells select { border-color: transparent; background: transparent; }
+.bells tr:hover input[type="text"], .bells tr:hover select,
+.bells input[type="text"]:focus, .bells select:focus { border-color: var(--line); background: var(--surface); }
+.bells select.role-dismiss { background: var(--warn-soft); }
+.bells select.role-morning, .bells select.role-close { background: var(--surface-2); }
+/* 星期：选到的用淡色底，没选的只留浅色字 */
+.bells .days span { width: 22px; height: 22px; border-color: transparent; color: var(--muted); background: transparent; opacity: .55; }
+.bells .days input:checked + span { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; opacity: 1; font-weight: 600; }
+.bells tr:hover .days span { opacity: 1; }
+/* 删除：平时灰色，鼠标移上去才变红 */
+.bells .link-danger { color: var(--muted); }
+.bells tr:hover .link-danger, .bells .link-danger:focus { color: var(--bad); }
+.bells td { padding-top: 2px; padding-bottom: 2px; }
+.bells input[type="text"].bad { border-color: var(--bad); background: var(--bad-soft); }

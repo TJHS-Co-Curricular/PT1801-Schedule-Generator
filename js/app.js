@@ -86,9 +86,9 @@
     $('timetables').innerHTML = html;
     var names = [];
     for (var i = 0; i < 5; i++) if (week.lateDays & (1 << i)) names.push(C.DAY_NAMES[i]);
-    var late = week.delayed > 0 ? '（晚 ' + (week.delayed * 5) + ' 分钟，各节缩短；橙色字（打印时加底线）= 比平时短）' : '';
-    var who = week.startMin !== C.DEFAULT_START ? '　适用：星期' + (names.join('、') || '（没有）') + '，其它天照平常 ' + C.fmtMin(C.DEFAULT_START) : '';
-    $('printStart').textContent = '开始上课：' + C.fmtMin(week.startMin) + late + who;
+    var who = week.startMin !== C.DEFAULT_START ? '（星期' + (names.join('、') || '—') + '；其它天 ' + C.fmtMin(C.DEFAULT_START) + '）' : '';
+    var late = week.delayed > 0 ? '　晚 ' + (week.delayed * 5) + ' 分钟，橙色 = 缩短' : '';
+    $('printStart').textContent = '开始上课 ' + C.fmtMin(week.startMin) + who + late;
   }
 
   function ttHtml(tt, suffix) {

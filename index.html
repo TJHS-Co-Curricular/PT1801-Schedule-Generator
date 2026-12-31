@@ -33,10 +33,10 @@
         <section id="sec-start" class="card noprint">
             <h2>1. 上课时间与音乐</h2>
             <div class="form-row">
-                <label>开始上课（第一节）
+                <label>开始上课
                     <input type="text" id="startTime" value="08:00" inputmode="numeric" autocomplete="off" placeholder="08:00">
                 </label>
-                <div class="late-days">晚开始的星期（没勾的天照平常 08:00）
+                <div class="late-days">晚开始的星期
                     <span class="days" id="lateDays">
                         <label><input type="checkbox" data-d="0" checked><span>一</span></label>
                         <label><input type="checkbox" data-d="1"><span>二</span></label>
@@ -47,27 +47,22 @@
                 </div>
                 <button type="button" id="generateBtn" class="btn primary">生成时间表和打铃</button>
             </div>
-            <h3 class="sub">铃声（每种铃用哪个音乐文件）</h3>
+            <p class="hint small">24 小时制，例 <code>0830</code>。越迟开始，各节越短，<b>放学时间不变</b>（一、二、三、五 15:55；四 15:20）。没勾的星期照平常 08:00。</p>
+            <h3 class="sub">铃声 <span class="sub-hint">填 PT1801 里完全一样的文件名；留空 = 用上课的</span></h3>
             <div class="form-row music-row">
-                <label class="grow">上课（也用于下课、小休、换节、预备铃）
+                <label class="grow">上课（含下课、小休）
                     <input type="text" id="defaultMusic" list="musicList" autocomplete="off">
                 </label>
                 <label class="grow">放学
-                    <input type="text" id="dismissMusic" list="musicList" autocomplete="off" placeholder="空白 = 和上课音乐一样">
+                    <input type="text" id="dismissMusic" list="musicList" autocomplete="off" placeholder="留空 = 用上课的">
                 </label>
                 <label class="grow">晨读
-                    <input type="text" id="morningMusic" list="musicList" autocomplete="off" placeholder="空白 = 和上课音乐一样">
+                    <input type="text" id="morningMusic" list="musicList" autocomplete="off" placeholder="留空 = 用上课的">
                 </label>
                 <label class="grow">关门
-                    <input type="text" id="closeMusic" list="musicList" autocomplete="off" placeholder="空白 = 和上课音乐一样">
+                    <input type="text" id="closeMusic" list="musicList" autocomplete="off" placeholder="留空 = 用上课的">
                 </label>
             </div>
-            <p class="hint">输入 24 小时制，例如 <code>0830</code> 或 <code>08:30</code>。晚开始时，每晚 5 分钟，轮流从各节扣 5 分钟，<b>放学时间不变</b>（一、二、三、五 15:55；星期四少一节，15:20）。
-                默认只勾星期一；其它天也晚开始时才勾那一天，没勾的天照平常。
-                音乐要填 PT1801 里<b>完全一样</b>的文件名（例：<code>02-上课钟声-快版</code>）。
-                放学、晨读、关门留空白，就和上课一样。<br>
-                下面打铃列表的每一条铃只选<b>铃声</b>（上课 / 放学 / 晨读 / 关门），音乐文件名照这里填的。
-                这里改了，所有选这种铃声的铃会一起换，不会因为某一条文件名打错而没声音。</p>
             <div id="confirmBar" class="confirm" hidden>
                 <span>打铃列表有你手动改过的地方，重新生成会把它们换掉。要继续吗？</span>
                 <button type="button" id="confirmYes" class="btn danger">换掉，重新生成</button>
@@ -161,7 +156,7 @@
                 <li>页面一打开就载入学校目前的 PT1801 打铃设置（31.12.2026 的备份，已去掉设备序号）。要用最新的设置，先在 PT1801 软件导出，再按「导入别的 PT1801 文件」。</li>
                 <li>在「开始上课」填时间，勾选哪几天晚开始（例：只有星期一就只勾「一」），按「生成时间表和打铃」：上面的初中 / 高中时间表和下面的打铃列表会一起更新。</li>
                 <li>铃声分四种：<b>上课</b>（上课、下课、小休、换节、预备铃都用它）、<b>放学</b>（平日 15:55、星期四 15:20、星期六 10:30 和 13:00）、<b>晨读</b>（07:45）、<b>关门</b>（17:45、18:00）。
-                    每种铃声的音乐文件名只在上面填一次；每条铃选铃声就好。特别的铃选「其它（自己填）」再填文件名。</li>
+                    每种铃声的音乐文件名只在上面填一次；每条铃选铃声就好。上面改了，所有选这种铃声的铃会一起换，不会因为某一条文件名打错而没声音。特别的铃选「其它（自己填）」再填文件名。</li>
                 <li>每一条铃都可以改<b>时间、名称、星期、铃声</b>，也可以新增或删除。和原文件不同的行会标黄。</li>
                 <li>下载前看「修改前后对比」：每个时间的铃改之前、改之后是哪几天、什么音乐，上面写明哪几个星期有改变。</li>
                 <li>按「下载 JSON」，再用 PT1801 软件导入这个文件。<b>Restore 时只选恢复打铃排程（Schedules）</b>，不要恢复设备设置：内置底稿的设备序号是空的。</li>
