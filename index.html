@@ -14,11 +14,8 @@
     <header class="topbar noprint">
         <div class="brand"><span class="seal">打铃</span><span class="brand-name">PT1801 打铃时间表</span></div>
         <nav class="links">
-            <a href="#sec-start" class="active">上课时间</a>
-            <a href="#sec-timetable">时间表</a>
-            <a href="#sec-bells">打铃列表</a>
-            <a href="#sec-compare">前后对比</a>
-            <a href="#sec-export">导出</a>
+            <a href="#sec-start" class="active">排打铃</a>
+            <a href="#bells" data-page="bells">进阶：逐条修改</a>
             <a href="#sec-help">说明</a>
         </nav>
         <div class="right">
@@ -31,23 +28,57 @@
         <div id="msg" class="msg noprint" hidden></div>
 
         <section id="sec-start" class="card noprint">
-            <h2>1. 上课时间与音乐</h2>
-            <div class="form-row">
-                <label>开始上课
-                    <input type="text" id="startTime" value="08:00" inputmode="numeric" autocomplete="off" placeholder="08:00">
-                </label>
-                <div class="late-days">晚开始的星期
-                    <span class="days" id="lateDays">
+            <h2><span class="step">1</span>哪一天晚开始上课？第一节几点开始？</h2>
+            <div class="ask">
+                <div class="ask-row">
+                    <span class="ask-label">星期</span>
+                    <span class="days big" id="lateDays">
                         <label><input type="checkbox" data-d="0" checked><span>一</span></label>
                         <label><input type="checkbox" data-d="1"><span>二</span></label>
                         <label><input type="checkbox" data-d="2"><span>三</span></label>
                         <label><input type="checkbox" data-d="3"><span>四</span></label>
                         <label><input type="checkbox" data-d="4"><span>五</span></label>
                     </span>
+                    <span class="ask-hint">可以选几天（例：一、二）</span>
                 </div>
-                <button type="button" id="generateBtn" class="btn primary">生成时间表和打铃</button>
+                <div class="ask-row">
+                    <span class="ask-label">第一节</span>
+                    <span class="quick" id="quickTimes">
+                        <button type="button" class="qt" data-t="08:00">08:00<small>平常</small></button>
+                        <button type="button" class="qt" data-t="08:15">08:15</button>
+                        <button type="button" class="qt" data-t="08:30">08:30</button>
+                        <button type="button" class="qt" data-t="08:45">08:45</button>
+                        <button type="button" class="qt" data-t="09:00">09:00</button>
+                    </span>
+                    <label class="other-time">其它时间
+                        <input type="text" id="startTime" value="08:00" inputmode="numeric" autocomplete="off" placeholder="例 0820">
+                    </label>
+                </div>
             </div>
-            <p class="hint small">24 小时制，例 <code>0830</code>。越迟开始，各节越短，<b>放学时间不变</b>（一、二、三、五 15:55；四 15:20）。没勾的星期照平常 08:00。</p>
+            <p class="hint small">一选好就自动算。越迟开始，每节课越短，<b>放学时间不变</b>（一、二、三、五 15:55；四 15:20）。没选的星期照平常。</p>
+            <div id="confirmBar" class="confirm" hidden>
+                <span>打铃列表在「进阶」页有人手动改过，重新算会把那些修改换掉。要继续吗？</span>
+                <button type="button" id="confirmYes" class="btn danger">换掉，重新算</button>
+                <button type="button" id="confirmNo" class="btn">取消</button>
+            </div>
+        </section>
+
+        <section id="sec-timetable" class="card print-area">
+            <h2 class="noprint"><span class="step">2</span>确认结果</h2>
+            <ul id="summary" class="summary noprint"></ul>
+            <div class="print-head">
+                <span id="printDate"></span>
+                <span id="printStart"></span>
+            </div>
+            <div id="timetables"></div>
+            <div class="noprint actions-right">
+                <button type="button" id="printBtn" class="btn">打印时间表</button>
+            </div>
+        </section>
+
+        <div id="bellsPage" class="bells-page noprint">
+        <section id="sec-advanced" class="card adv-top">
+            <h2>进阶设置 <small>给懂 PT1801 的人用；一般只要用「排打铃」页</small></h2>
             <h3 class="sub">铃声 <span class="sub-hint">填 PT1801 里完全一样的文件名；留空 = 用上课的</span></h3>
             <div class="form-row music-row">
                 <label class="grow">上课（含下课、小休）
@@ -63,26 +94,17 @@
                     <input type="text" id="closeMusic" list="musicList" autocomplete="off" placeholder="留空 = 用上课的">
                 </label>
             </div>
-            <div id="confirmBar" class="confirm" hidden>
-                <span>打铃列表有你手动改过的地方，重新生成会把它们换掉。要继续吗？</span>
-                <button type="button" id="confirmYes" class="btn danger">换掉，重新生成</button>
-                <button type="button" id="confirmNo" class="btn">取消</button>
-            </div>
             <datalist id="musicList"></datalist>
-        </section>
-
-        <section id="sec-timetable" class="card print-area">
-            <div class="print-head">
-                <span id="printDate"></span>
-                <span id="printStart"></span>
+            <div class="toolbar base-row">
+                <span id="fileInfo" class="hint"></span>
+                <span class="spacer"></span>
+                <label class="btn">导入别的 PT1801 文件…<input type="file" id="importFile" accept=".json,application/json" hidden></label>
             </div>
-            <div id="timetables"></div>
-            <div class="noprint actions-right"><button type="button" id="printBtn" class="btn">打印时间表</button></div>
         </section>
-
-        <section id="sec-bells" class="card noprint">
-            <h2>2. 打铃列表 <small id="bellCount"></small></h2>
+        <section id="sec-bells" class="card">
+            <h2>打铃列表（修改） <small id="bellCount"></small></h2>
             <div class="toolbar">
+                <a href="#sec-start" class="btn">← 回到排打铃</a>
                 <button type="button" id="addBtn" class="btn">＋ 新增一条</button>
                 <button type="button" id="resetBtn" class="btn">恢复为原文件</button>
                 <span class="spacer"></span>
@@ -117,10 +139,14 @@
                 </table>
             </div>
             <p id="diffInfo" class="hint"></p>
+            <ul id="bellProblems" class="problems"></ul>
         </section>
 
-        <section id="sec-compare" class="card noprint">
-            <h2>3. 修改前后对比 <small id="cmpCount"></small></h2>
+        <section id="sec-compare" class="card">
+            <div class="cmp-head">
+                <h2>预览：修改前后对比 <small id="cmpCount"></small></h2>
+                <button type="button" id="exportBtn2" class="btn primary">下载 JSON</button>
+            </div>
             <p id="cmpDays" class="cmp-days"></p>
             <div class="toolbar">
                 <label class="check"><input type="checkbox" id="cmpOnlyChanged" checked> 只看有改变的</label>
@@ -139,30 +165,45 @@
                 </table>
             </div>
         </section>
+        </div>
 
         <section id="sec-export" class="card noprint">
-            <h2>4. 导出 / 导入</h2>
-            <p id="fileInfo" class="hint"></p>
-            <div class="toolbar">
-                <button type="button" id="exportBtn" class="btn primary">下载 JSON（导入到 PT1801）</button>
-                <label class="btn">导入别的 PT1801 文件…<input type="file" id="importFile" accept=".json,application/json" hidden></label>
+            <h2><span class="step">3</span>下载，导入打铃机</h2>
+            <div class="download-row">
+                <button type="button" id="exportBtn" class="btn primary big">⬇ 下载打铃文件</button>
+                <span class="hint" id="downloadNote"></span>
+            </div>
+            <ol class="steps">
+                <li>按上面的按钮，下载打铃文件（文件名像 <code>PT1801_MkII_31-Dec-26.json</code>）。</li>
+                <li>打开 PT1801 打铃机的设置软件，找 <b>Restore（恢复）</b>，选刚下载的文件。</li>
+                <li>只勾<b>打铃排程（Schedules）</b>，<b>不要</b>勾设备设置，然后确定。</li>
+            </ol>
+            <div class="remember">
+                <b>⚠ 用完记得改回平常</b>：打铃机每个星期都会照同样的铃重复。晚开始的那天过后，按
+                <button type="button" id="backNormalBtn" class="btn">改回平常（08:00）</button>
+                再下载、导入一次。
             </div>
             <ul id="problems" class="problems"></ul>
         </section>
 
         <section id="sec-help" class="card noprint">
             <h2>说明</h2>
+            <h3 class="sub">一般使用（晚开始上课）</h3>
             <ol>
-                <li>页面一打开就载入学校目前的 PT1801 打铃设置（31.12.2026 的备份，已去掉设备序号）。要用最新的设置，先在 PT1801 软件导出，再按「导入别的 PT1801 文件」。</li>
-                <li>在「开始上课」填时间，勾选哪几天晚开始（例：只有星期一就只勾「一」），按「生成时间表和打铃」：上面的初中 / 高中时间表和下面的打铃列表会一起更新。</li>
-                <li>铃声分四种：<b>上课</b>（上课、下课、小休、换节、预备铃都用它）、<b>放学</b>（平日 15:55、星期四 15:20、星期六 10:30 和 13:00）、<b>晨读</b>（07:45）、<b>关门</b>（17:45、18:00）。
-                    每种铃声的音乐文件名只在上面填一次；每条铃选铃声就好。上面改了，所有选这种铃声的铃会一起换，不会因为某一条文件名打错而没声音。特别的铃选「其它（自己填）」再填文件名。</li>
-                <li>每一条铃都可以改<b>时间、名称、星期、铃声</b>，也可以新增或删除。和原文件不同的行会标黄。</li>
-                <li>下载前看「修改前后对比」：每个时间的铃改之前、改之后是哪几天、什么音乐，上面写明哪几个星期有改变。</li>
-                <li>按「下载 JSON」，再用 PT1801 软件导入这个文件。<b>Restore 时只选恢复打铃排程（Schedules）</b>，不要恢复设备设置：内置底稿的设备序号是空的。</li>
+                <li>在「排打铃」第 1 步选<b>哪一天</b>晚开始，再点<b>第一节几点开始</b>（没有合适的，在「其它时间」打，例 <code>0820</code>）。</li>
+                <li>第 2 步会写出结果：哪几节变短、几点放学。放学时间一定不变（一、二、三、五 15:55；四 15:20）。</li>
+                <li>第 3 步下载打铃文件，用打铃机的设置软件 Restore，只勾打铃排程（Schedules）。</li>
+                <li><b>用完记得改回平常</b>：按「改回平常（08:00）」，再下载、导入一次。不然以后每个星期的那一天都会照晚开始打铃。</li>
+            </ol>
+            <h3 class="sub">进阶（懂 PT1801 的人）</h3>
+            <ol>
+                <li>「进阶：逐条修改」页：左边逐条改每一条铃（时间、名称、星期、铃声），右边预览修改前后对比，上方有「下载 JSON」。</li>
+                <li>铃声分四种：<b>上课</b>（上课、下课、小休、换节、预备铃）、<b>放学</b>（平日 15:55、星期四 15:20、星期六 10:30 和 13:00）、<b>晨读</b>（07:45）、<b>关门</b>（17:45、18:00）。
+                    音乐文件名只在进阶页上方填一次，每条铃选铃声就好；改了，所有同一种铃声的铃一起换。特别的铃选「其它（自己填）」。</li>
+                <li>网页一打开就载入学校目前的打铃设置（31.12.2026 的备份，没有设备序号）。设备设置改过的话，先在打铃机软件导出，再在进阶页「导入别的 PT1801 文件」。</li>
                 <li>改到一半关掉网页也没关系，下次打开会自动接着用（只存在这台电脑的浏览器里）。</li>
             </ol>
-            <p class="hint">固定的铃（07:15、07:25、07:30、07:45、17:45、18:00 和星期六的铃）不随上课时间改变；星期一至五的上课、下课、小休、放学铃按时间表生成，第一个下课结束前 5 分钟打预备铃。放学时间不变：一、二、三、五 15:55；星期四少一节，15:20。
+            <p class="hint">固定的铃（07:15、07:25、07:30、07:45、17:45、18:00 和星期六的铃）不随上课时间改变；第一个下课结束前 5 分钟打预备铃。
                 所有资料只在你的浏览器里处理，不会上传到任何地方。</p>
         </section>
     </main>

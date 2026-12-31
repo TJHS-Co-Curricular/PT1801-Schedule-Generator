@@ -80,6 +80,7 @@
 
   function renderTimetable(week) {
     state.tt = week;
+    renderPlan(week);
     var html = ttHtml(week.main, '');
     if (week.thu) html += ttHtml(week.thu, '（星期四）');
     else html += '<p class="hint tt-note">星期四没有第 11 节，第 10 节下课 15:20 放学。</p>';
@@ -89,6 +90,30 @@
     var who = week.startMin !== C.DEFAULT_START ? '（星期' + (names.join('、') || '—') + '；其它天 ' + C.fmtMin(C.DEFAULT_START) + '）' : '';
     var late = week.delayed > 0 ? '　晚 ' + (week.delayed * 5) + ' 分钟，橙色 = 缩短' : '';
     $('printStart').textContent = '开始上课 ' + C.fmtMin(week.startMin) + who + late;
+  }
+
+  // 第 2 步：用几句话说明结果（新手看这个就够）
+  function renderPlan(week) {
+    var d = C.describeWeek(week), html = '';
+    if (!d.late.length) {
+      html = '<li class="plan-normal">每一天都照<b>平常</b>：08:00 开始，一、二、三、五 15:55 放学，四 15:20 放学。</li>';
+    } else {
+      d.late.forEach(function (x) {
+        var cuts = x.cuts.map(function (c) { return '第 ' + c.periods + ' 节每节少 ' + c.minus + ' 分钟'; }).join('，');
+        html += '<li class="plan-late"><b>星期' + esc(x.day) + '</b>：' + esc(x.start) + ' 开始上课' +
+          (cuts ? '，' + esc(cuts) : '') + '，<b>' + esc(x.end) + ' 照常放学</b>。</li>';
+      });
+      if (d.normal.length) html += '<li class="plan-normal">星期' + esc(d.normal.join('、')) + '：照平常，不变。</li>';
+    }
+    $('summary').innerHTML = html;
+    $('downloadNote').textContent = d.late.length
+      ? '文件里：星期' + d.late.map(function (x) { return x.day; }).join('、') + ' ' + d.late[0].start + ' 开始，其它天照平常。'
+      : '文件里：每一天都照平常。';
+    // 时间按钮：标出现在选的
+    var cur = C.fmtMin(week.startMin);
+    Array.prototype.forEach.call(document.querySelectorAll('#quickTimes .qt'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-t') === cur);
+    });
   }
 
   function ttHtml(tt, suffix) {
@@ -235,6 +260,7 @@
     check.errors.forEach(function (e) { p += '<li class="err">[错误] ' + where(e) + esc(e.msg) + '</li>'; });
     check.warnings.forEach(function (e) { p += '<li class="warn">[提醒] ' + where(e) + esc(e.msg) + '</li>'; });
     $('problems').innerHTML = p;
+    $('bellProblems').innerHTML = p;
   }
 
   function refreshMusicList() {
@@ -401,8 +427,8 @@
     refreshMusicList();
     renderBells();
     var mask = C.changedDays(state.fileRows, state.rows);
-    showMsg('good', '✔ 已按 ' + C.fmtMin(tt.startMin) + ' 开始上课生成：' + state.rows.length + ' 条铃。' +
-      (mask ? '打铃有改变的星期：' + C.daysText(mask) + '。' : '和原文件一样。') + '请看「前后对比」，再到「导出」下载。');
+    showMsg('good', mask ? '✔ 算好了：星期' + C.daysText(mask) + '的铃有改变。看第 2 步确认，再到第 3 步下载。'
+      : '✔ 算好了：和平常一样。');
   }
 
   // ---------- 导入 / 导出 ----------
@@ -436,8 +462,8 @@
     var check = C.validateRows(state.rows);
     if (check.errors.length) {
       renderSummary(check);
-      showMsg('bad', '[错误] 有 ' + check.errors.length + ' 个问题，没有下载。请看「导出」下面红字写的是哪一条，改好再按。', true);
-      $('sec-export').scrollIntoView();
+      showMsg('bad', '[错误] 有 ' + check.errors.length + ' 个问题，没有下载。请看红字写的是哪一条，改好再按。', true);
+      $(isBellsPage() ? 'bellProblems' : 'sec-export').scrollIntoView();
       return;
     }
     var nowSec = Math.floor(Date.now() / 1000);
@@ -522,20 +548,44 @@
   }
 
   // ---------- 导航：目前区块 ----------
-  function initNav() {
+  // 两页：首页（上课时间、时间表、导出、说明）和打铃列表页（#bells：左边修改、右边预览）
+  function isBellsPage() { return location.hash === '#bells'; }
+
+  function showPage() {
+    var bells = isBellsPage();
+    document.body.setAttribute('data-page', bells ? 'bells' : 'home');
+    if (bells) { window.scrollTo(0, 0); }
+    else if (location.hash) {
+      var el = document.querySelector(location.hash);
+      if (el) el.scrollIntoView();
+    }
+    updateNav();
+  }
+
+  function updateNav() {
     var links = Array.prototype.slice.call(document.querySelectorAll('.links a'));
-    function update() {
-      var y = window.scrollY + 90, cur = links[0];
-      links.forEach(function (a) {
+    var cur = null;
+    if (isBellsPage()) {
+      cur = links.filter(function (a) { return a.getAttribute('data-page') === 'bells'; })[0];
+    } else {
+      var secs = links.filter(function (a) { return !a.getAttribute('data-page'); });
+      var y = window.scrollY + 90;
+      cur = secs[0];
+      secs.forEach(function (a) {
         var sec = document.querySelector(a.getAttribute('href'));
         if (sec && sec.offsetTop <= y) cur = a;
       });
-      if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 4) cur = links[links.length - 1];
-      links.forEach(function (a) { a.classList.toggle('active', a === cur); });
+      if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 4) cur = secs[secs.length - 1];
     }
-    window.addEventListener('scroll', update, { passive: true });
-    update();
+    links.forEach(function (a) { a.classList.toggle('active', a === cur); });
   }
+
+  function initNav() {
+    window.addEventListener('hashchange', showPage);
+    window.addEventListener('scroll', updateNav, { passive: true });
+    showPage();
+  }
+
 
   // ---------- 启动 ----------
   function restoreDraft() {
@@ -572,8 +622,17 @@
     tick(); setInterval(tick, 1000);
     initNav();
 
-    $('generateBtn').addEventListener('click', function () { generate(false); });
+    // 一选好就自动算
     $('startTime').addEventListener('keydown', function (e) { if (e.key === 'Enter') generate(false); });
+    $('startTime').addEventListener('change', function () { generate(false); });
+    $('lateDays').addEventListener('change', function () { generate(false); });
+    Array.prototype.forEach.call(document.querySelectorAll('#quickTimes .qt'), function (b) {
+      b.addEventListener('click', function () { $('startTime').value = b.getAttribute('data-t'); generate(false); });
+    });
+    $('backNormalBtn').addEventListener('click', function () {
+      $('startTime').value = C.fmtMin(C.DEFAULT_START); generate(false);
+      $('sec-start').scrollIntoView();
+    });
     $('confirmYes').addEventListener('click', function () { generate(true); });
     $('confirmNo').addEventListener('click', function () { $('confirmBar').hidden = true; });
     $('bellBody').addEventListener('input', onBellInput);
@@ -585,6 +644,7 @@
     C.CATEGORIES.forEach(function (c) { $(MUSIC_FIELDS[c][0]).addEventListener('change', onMusicChange); });
     $('resetBtn').addEventListener('click', resetToFile);
     $('exportBtn').addEventListener('click', exportFile);
+    $('exportBtn2').addEventListener('click', exportFile);
     $('importFile').addEventListener('change', onImport);
     $('printBtn').addEventListener('click', function () { window.print(); });
 

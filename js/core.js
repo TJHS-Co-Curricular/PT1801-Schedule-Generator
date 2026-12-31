@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号唯一来源
-  var APP_VERSION = '1.4.0';
+  var APP_VERSION = '1.6.0';
   var APP_TITLE = 'PT1801 打铃时间表';
 
   // ---------- 星期（PT1801 的 recurrence 位元）----------
@@ -189,6 +189,40 @@
       main: (lateDays & MON_FRI & ~THU) ? base : buildTimetable(DEFAULT_START),
       thu: thuLate ? days[THU_INDEX] : null
     };
+  }
+
+  // ---------- 用一句话说明一星期的安排（给新手看）----------
+  // ['1','2','3','5'] → '1–3、5'
+  function rangeText(labels) {
+    var n = labels.map(Number), out = [], i = 0;
+    while (i < n.length) {
+      var j = i;
+      while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++;
+      out.push(j > i ? n[i] + '–' + n[j] : String(n[i]));
+      i = j + 1;
+    }
+    return out.join('、');
+  }
+
+  // 回传 { late: [{ day, start, end, cuts }], normal: [星期名] }
+  // cuts = [{ minus: 少几分钟, periods: '1–6' }]
+  function describeWeek(week) {
+    var late = [], normal = [];
+    for (var i = 0; i < 5; i++) {
+      var isLate = (week.lateDays & (1 << i)) && week.startMin !== DEFAULT_START;
+      if (!isLate) { normal.push(DAY_NAMES[i]); continue; }
+      var cells = week.days[i].tables.junior.cells, byMinus = {};
+      cells.forEach(function (c) {
+        if (c.key !== 'classPeriod') return;
+        var orig = TIMETABLES.junior.items.filter(function (x) { return x.label === c.label; })[0].value;
+        var minus = orig - c.minutes;
+        if (minus > 0) (byMinus[minus] = byMinus[minus] || []).push(c.label);
+      });
+      var cuts = Object.keys(byMinus).map(Number).sort(function (a, b) { return b - a; })
+        .map(function (m) { return { minus: m, periods: rangeText(byMinus[m]) }; });
+      late.push({ day: DAY_NAMES[i], start: fmtMin(week.days[i].startMin), end: fmtMin(cells[cells.length - 1].end), cuts: cuts });
+    }
+    return { late: late, normal: normal };
   }
 
   // ---------- 由时间表生成打铃列表 ----------
@@ -550,7 +584,7 @@
     DEFAULT_START: DEFAULT_START, DEFAULT_LATE_DAYS: DEFAULT_LATE_DAYS, PERIOD0_START: PERIOD0_START, MUSIC_MAX_BYTES: MUSIC_MAX_BYTES,
     TIMETABLES: TIMETABLES, FIXED_BELLS: FIXED_BELLS,
     pad2: pad2, fmtMin: fmtMin, fmtSec: fmtSec, parseTime: parseTime, daysText: daysText,
-    buildTimetable: buildTimetable, buildWeek: buildWeek, buildBells: buildBells, timePoints: timePoints, timeBells: timeBells,
+    buildTimetable: buildTimetable, buildWeek: buildWeek, describeWeek: describeWeek, rangeText: rangeText, buildBells: buildBells, timePoints: timePoints, timeBells: timeBells,
     musicFor: musicFor, categoryOf: categoryOf, musicByCategory: musicByCategory,
     guessRole: guessRole, applyRoles: applyRoles,
     CATEGORIES: CATEGORIES, CATEGORY_NAMES: CATEGORY_NAMES,

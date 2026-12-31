@@ -183,10 +183,6 @@ h3.sub { margin: 14px 0 0; font-size: 14px; color: var(--text-2); }
   .tt td { height: 52px; width: 58px; }
 }
 
-/* 晚开始的星期 */
-.late-days { display: flex; flex-direction: column; gap: 4px; color: var(--text-2); }
-.late-days .days label { display: inline-block; }
-.late-days .days span { width: 32px; height: 32px; }
 .tt-note { text-align: center; margin: 8px 0 0; }
 
 /* 修改前后对比 */
@@ -224,3 +220,57 @@ h3.sub .sub-hint { font-weight: normal; font-size: 12.5px; color: var(--muted); 
 .bells tr:hover .link-danger, .bells .link-danger:focus { color: var(--bad); }
 .bells td { padding-top: 2px; padding-bottom: 2px; }
 .bells input[type="text"].bad { border-color: var(--bad); background: var(--bad-soft); }
+
+/* 两页：首页 / 打铃列表页（1.5.0） */
+body[data-page="home"] #bellsPage { display: none; }
+body[data-page="bells"] main > section { display: none; }
+body[data-page="bells"] main { max-width: 1800px; }
+.bells-page { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.bells-page > .card { margin-top: 0; margin-bottom: 0; }
+/* 右边预览固定在画面上，自己上下拉 */
+.bells-page #sec-compare { position: sticky; top: 64px; }
+.bells-page .table-wrap { max-height: calc(100vh - 240px); min-height: 300px; }
+.cmp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cmp-head h2 { margin-bottom: 8px; }
+.cmp td { white-space: normal; }
+.bells-page .bells input.title { width: 140px; }
+.bells-page .bells td.music-cell { width: auto; }
+.actions-right { display: flex; justify-content: flex-end; gap: 8px; }
+a.btn { text-decoration: none; color: inherit; }
+a.btn.primary { color: var(--on-accent); }
+@media (max-width: 1100px) {
+  .bells-page { grid-template-columns: 1fr; }
+  .bells-page #sec-compare { position: static; }
+}
+
+/* 新手版首页（1.6.0）：三步 */
+.card h2 .step { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); font-size: 14px; margin-right: 10px; vertical-align: 1px; }
+.ask { display: flex; flex-direction: column; gap: 14px; margin: 6px 0 4px; }
+.ask-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.ask-label { width: 52px; color: var(--text-2); font-weight: 600; }
+.ask-hint { color: var(--muted); font-size: 12.5px; }
+.days.big { gap: 6px; }
+.days.big span { width: 44px; height: 40px; font-size: 16px; border-radius: 8px; }
+.quick { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.qt { font: inherit; font-size: 15px; min-width: 70px; height: 40px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); color: var(--text); font-family: var(--mono);
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.qt small { font-family: var(--font); font-size: 11px; color: var(--muted); }
+.qt:hover { background: var(--surface-2); }
+.qt.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.qt.on small { color: var(--on-accent); }
+.other-time { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.other-time input { width: 80px; font-family: var(--mono); }
+.summary { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 6px; }
+.summary li { padding: 10px 14px; border-radius: 8px; line-height: 1.6; }
+.summary .plan-late { background: var(--warn-soft); }
+.summary .plan-normal { background: var(--surface-2); color: var(--text-2); }
+.download-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.btn.big { font-size: 16px; padding: 10px 22px; border-radius: 8px; }
+.steps { margin: 14px 0 0; line-height: 1.9; }
+.remember { margin-top: 14px; padding: 10px 14px; border-radius: 8px; background: var(--warn-soft); line-height: 2; }
+.remember .btn { margin: 0 4px; }
+/* 进阶页：设置卡横跨两栏 */
+.bells-page .adv-top { grid-column: 1 / -1; }
+.base-row { margin: 12px 0 0; }

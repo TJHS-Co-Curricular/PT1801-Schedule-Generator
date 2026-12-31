@@ -146,6 +146,17 @@ test('修改前后对比：只勾星期一，只有星期一有改变；拆开�
   assert.strictEqual(g2.find(x => C.fmtSec(x.time) === '18:00').status, 'removed');
 });
 
+test('结果说明：星期一 08:30 → 第 1–6 节每节少 5 分钟，15:55 放学；星期四 09:00 → 15:20 放学', () => {
+  assert.strictEqual(C.rangeText(['1', '2', '3', '5', '7', '8']), '1–3、5、7–8');
+  const d = C.describeWeek(C.buildWeek(C.parseTime('0830'), 1));
+  assert.deepStrictEqual(d.late, [{ day: '一', start: '08:30', end: '15:55', cuts: [{ minus: 5, periods: '1–6' }] }]);
+  assert.deepStrictEqual(d.normal, ['二', '三', '四', '五']);
+  const t = C.describeWeek(C.buildWeek(C.parseTime('0900'), 8));
+  assert.strictEqual(t.late[0].end, '15:20');
+  assert.deepStrictEqual(t.late[0].cuts, [{ minus: 10, periods: '1–2' }, { minus: 5, periods: '3–10' }]);
+  assert.strictEqual(C.describeWeek(C.buildWeek(480, 1)).late.length, 0); // 08:00 = 平常
+});
+
 test('只有星期一晚开始：只改星期一的铃，星期二至五照平常（维护者 2026-12-31）', () => {
   const M = { class: '甲', dismiss: '乙' };
   const normal = C.buildBells(C.buildWeek(480), M);
