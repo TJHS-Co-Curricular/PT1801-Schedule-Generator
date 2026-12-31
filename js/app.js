@@ -186,6 +186,39 @@
     $('bellBody').innerHTML = html;
     $('bellCount').textContent = '共 ' + state.rows.length + ' 条' + (f !== 'all' ? '，显示 ' + shown + ' 条' : '');
     renderSummary(check);
+    renderCompare();
+  }
+
+  // ---------- 修改前后对比 ----------
+  var CMP_TEXT = { same: '不变', changed: '改了', 'new': '新增', removed: '删除' };
+
+  function cmpEntry(r) {
+    var music = r.rawTasks ? '（不是播放音乐的任务）' : r.music;
+    return '<div class="cmp-line"><b>' + esc(C.daysText(r.days)) + '</b> · ' + esc(music) + '</div>';
+  }
+
+  function renderCompare() {
+    var groups = C.compareRows(state.fileRows, state.rows);
+    var only = $('cmpOnlyChanged').checked;
+    var n = { same: 0, changed: 0, 'new': 0, removed: 0 }, html = '';
+    groups.forEach(function (g) {
+      n[g.status]++;
+      if (only && g.status === 'same') return;
+      html += '<tr class="cmp-' + g.status + '">' +
+        '<td class="cmp-time">' + C.fmtSec(g.time) + '</td>' +
+        '<td>' + (g.before.length ? g.before.map(cmpEntry).join('') : '<span class="muted">（没有）</span>') + '</td>' +
+        '<td>' + (g.after.length ? g.after.map(cmpEntry).join('') : '<span class="muted">（没有，不打）</span>') + '</td>' +
+        '<td><span class="tag cmp-' + g.status + '">' + CMP_TEXT[g.status] + '</span></td></tr>';
+    });
+    if (!html) html = '<tr><td colspan="4" class="hint" style="padding:12px">' + (only ? '和原文件完全一样，没有改变。' : '没有铃。') + '</td></tr>';
+    $('cmpBody').innerHTML = html;
+    $('cmpCount').textContent = '不变 ' + n.same + '，改了 ' + n.changed + '，新增 ' + n['new'] + '，删除 ' + n.removed;
+
+    var mask = C.changedDays(state.fileRows, state.rows), yes = [], no = [];
+    for (var d = 0; d < 7; d++) ((mask & (1 << d)) ? yes : no).push(C.DAY_NAMES[d]);
+    $('cmpDays').innerHTML = yes.length
+      ? '<span class="cmp-yes">打铃有改变：星期' + yes.join('、') + '</span>　<span class="cmp-no">照原文件：' + (no.length ? '星期' + no.join('、') : '（没有）') + '</span>'
+      : '<span class="cmp-no">每一天的打铃都和原文件一样。</span>';
   }
 
   function renderSummary(check) {
@@ -367,7 +400,9 @@
     saveDraft();
     refreshMusicList();
     renderBells();
-    showMsg('good', '✔ 已按 ' + C.fmtMin(tt.startMin) + ' 开始上课生成：' + state.rows.length + ' 条铃。记得到「导出」下载。');
+    var mask = C.changedDays(state.fileRows, state.rows);
+    showMsg('good', '✔ 已按 ' + C.fmtMin(tt.startMin) + ' 开始上课生成：' + state.rows.length + ' 条铃。' +
+      (mask ? '打铃有改变的星期：' + C.daysText(mask) + '。' : '和原文件一样。') + '请看「前后对比」，再到「导出」下载。');
   }
 
   // ---------- 导入 / 导出 ----------
@@ -545,6 +580,7 @@
     $('bellBody').addEventListener('change', onBellChange);
     $('bellBody').addEventListener('click', onBellClick);
     $('filter').addEventListener('change', renderBells);
+    $('cmpOnlyChanged').addEventListener('change', renderCompare);
     $('addBtn').addEventListener('click', addRow);
     C.CATEGORIES.forEach(function (c) { $(MUSIC_FIELDS[c][0]).addEventListener('change', onMusicChange); });
     $('resetBtn').addEventListener('click', resetToFile);

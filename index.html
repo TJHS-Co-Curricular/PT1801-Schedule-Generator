@@ -17,6 +17,7 @@
             <a href="#sec-start" class="active">上课时间</a>
             <a href="#sec-timetable">时间表</a>
             <a href="#sec-bells">打铃列表</a>
+            <a href="#sec-compare">前后对比</a>
             <a href="#sec-export">导出</a>
             <a href="#sec-help">说明</a>
         </nav>
@@ -123,8 +124,29 @@
             <p id="diffInfo" class="hint"></p>
         </section>
 
+        <section id="sec-compare" class="card noprint">
+            <h2>3. 修改前后对比 <small id="cmpCount"></small></h2>
+            <p id="cmpDays" class="cmp-days"></p>
+            <div class="toolbar">
+                <label class="check"><input type="checkbox" id="cmpOnlyChanged" checked> 只看有改变的</label>
+            </div>
+            <div class="table-wrap">
+                <table class="bells cmp">
+                    <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>修改之前（原文件）</th>
+                            <th>修改之后（现在）</th>
+                            <th>结果</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cmpBody"></tbody>
+                </table>
+            </div>
+        </section>
+
         <section id="sec-export" class="card noprint">
-            <h2>3. 导出 / 导入</h2>
+            <h2>4. 导出 / 导入</h2>
             <p id="fileInfo" class="hint"></p>
             <div class="toolbar">
                 <button type="button" id="exportBtn" class="btn primary">下载 JSON（导入到 PT1801）</button>
@@ -141,6 +163,7 @@
                 <li>铃声分四种：<b>上课</b>（上课、下课、小休、换节、预备铃都用它）、<b>放学</b>（平日 15:55、星期四 15:20、星期六 10:30 和 13:00）、<b>晨读</b>（07:45）、<b>关门</b>（17:45、18:00）。
                     每种铃声的音乐文件名只在上面填一次；每条铃选铃声就好。特别的铃选「其它（自己填）」再填文件名。</li>
                 <li>每一条铃都可以改<b>时间、名称、星期、铃声</b>，也可以新增或删除。和原文件不同的行会标黄。</li>
+                <li>下载前看「修改前后对比」：每个时间的铃改之前、改之后是哪几天、什么音乐，上面写明哪几个星期有改变。</li>
                 <li>按「下载 JSON」，再用 PT1801 软件导入这个文件。<b>Restore 时只选恢复打铃排程（Schedules）</b>，不要恢复设备设置：内置底稿的设备序号是空的。</li>
                 <li>改到一半关掉网页也没关系，下次打开会自动接着用（只存在这台电脑的浏览器里）。</li>
             </ol>

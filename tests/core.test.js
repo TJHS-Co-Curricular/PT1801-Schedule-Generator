@@ -128,6 +128,24 @@ test('晚开始默认只有星期一（维护者定 2026-12-31）', () => {
   assert.deepStrictEqual([...box.matchAll(/data-d="(\d)"( checked)?/g)].map(m => m[1] + (m[2] ? '✓' : '')), ['0✓', '1', '2', '3', '4']);
 });
 
+test('修改前后对比：只勾星期一，只有星期一有改变；拆开的铃标「改了」，星期一的新铃标「新增」', () => {
+  const res = C.parseDeviceFile(fs.readFileSync(SITE_TEMPLATE, 'utf8'));
+  const music = C.musicByCategory(C.buildWeek(480), res.rows);
+  const same = C.buildBells(C.buildWeek(480), music);
+  assert.ok(C.compareRows(res.rows, same).every(g => g.status === 'same'));
+  assert.strictEqual(C.changedDays(res.rows, same), 0);
+  const mon = C.buildBells(C.buildWeek(C.parseTime('0830'), 1), music);
+  assert.strictEqual(C.changedDays(res.rows, mon), 1);
+  const g = C.compareRows(res.rows, mon), at = t => g.find(x => C.fmtSec(x.time) === t);
+  assert.strictEqual(at('08:35').status, 'changed');
+  assert.deepStrictEqual(at('08:35').after.map(r => r.days), [30]);
+  assert.strictEqual(at('08:30').status, 'new');
+  assert.strictEqual(at('15:55').status, 'same');
+  // 删除一条 → removed
+  const g2 = C.compareRows(res.rows, res.rows.filter(r => C.fmtSec(r.time) !== '18:00'));
+  assert.strictEqual(g2.find(x => C.fmtSec(x.time) === '18:00').status, 'removed');
+});
+
 test('只有星期一晚开始：只改星期一的铃，星期二至五照平常（维护者 2026-12-31）', () => {
   const M = { class: '甲', dismiss: '乙' };
   const normal = C.buildBells(C.buildWeek(480), M);

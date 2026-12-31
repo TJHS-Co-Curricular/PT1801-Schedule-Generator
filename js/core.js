@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号唯一来源
-  var APP_VERSION = '1.2.1';
+  var APP_VERSION = '1.3.0';
   var APP_TITLE = 'PT1801 打铃时间表';
 
   // ---------- 星期（PT1801 的 recurrence 位元）----------
@@ -501,6 +501,44 @@
     return 'PT1801_MkII_' + pad2(d.getDate()) + '-' + MONTHS[d.getMonth()] + '-' + pad2(d.getFullYear() % 100) + '.json';
   }
 
+  // ---------- 修改前后对比 ----------
+  // 按时间分组：[{ time, before: [行], after: [行], status }]
+  // status：same = 不变；changed = 改了（星期或音乐不同）；new = 新增；removed = 删除
+  function compareRows(before, after) {
+    var groups = {};
+    function add(list, side) {
+      list.forEach(function (r) {
+        var g = groups[r.time] || (groups[r.time] = { time: r.time, before: [], after: [] });
+        g[side].push(r);
+      });
+    }
+    add(before, 'before'); add(after, 'after');
+    function sig(list) {
+      return list.map(function (r) { return r.days + '|' + (r.rawTasks ? '#raw' : r.music); }).sort().join('\n');
+    }
+    function byDays(a, b) { return a.days - b.days; }
+    return Object.keys(groups).map(function (k) {
+      var g = groups[k];
+      g.before.sort(byDays); g.after.sort(byDays);
+      g.status = !g.before.length ? 'new' : !g.after.length ? 'removed' : sig(g.before) === sig(g.after) ? 'same' : 'changed';
+      return g;
+    }).sort(function (a, b) { return a.time - b.time; });
+  }
+
+  // 哪几个星期的打铃有改变（时间或音乐）：回传位元
+  function changedDays(before, after) {
+    var mask = 0;
+    for (var d = 0; d < 7; d++) {
+      var bit = 1 << d;
+      var f = function (list) {
+        return list.filter(function (r) { return r.days & bit; })
+          .map(function (r) { return r.time + '|' + (r.rawTasks ? '#raw' : r.music); }).sort().join('\n');
+      };
+      if (f(before) !== f(after)) mask |= bit;
+    }
+    return mask;
+  }
+
   // 两行是不是一样（用来标出改过的）
   function sameRow(a, b) {
     return a.time === b.time && a.days === b.days && a.title === b.title && a.music === b.music;
@@ -519,6 +557,7 @@
     encodeMusic: encodeMusic, decodeMusic: decodeMusic, musicBytes: musicBytes,
     parseDeviceFile: parseDeviceFile, commonMusic: commonMusic,
     validateRows: validateRows, buildDeviceFile: buildDeviceFile, sameRow: sameRow,
+    compareRows: compareRows, changedDays: changedDays,
     deviceFileName: deviceFileName
   };
 })(typeof window !== 'undefined' ? (window.App = window.App || {}) : module.exports);

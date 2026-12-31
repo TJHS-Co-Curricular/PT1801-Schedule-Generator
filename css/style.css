@@ -188,3 +188,20 @@ h3.sub { margin: 14px 0 0; font-size: 14px; color: var(--text-2); }
 .late-days .days label { display: inline-block; }
 .late-days .days span { width: 32px; height: 32px; }
 .tt-note { text-align: center; margin: 8px 0 0; }
+
+/* 修改前后对比 */
+.cmp-days { margin: 0 0 10px; }
+.cmp-yes { color: var(--warn); font-weight: 600; }
+.cmp-no { color: var(--text-2); }
+.toolbar .check { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+.cmp td { vertical-align: top; padding-top: 6px; padding-bottom: 6px; }
+.cmp td.cmp-time { font-family: var(--mono); font-weight: 600; width: 64px; }
+.cmp .cmp-line { line-height: 1.6; }
+.cmp .muted { color: var(--muted); }
+.cmp tr.cmp-changed td { background: var(--warn-soft); }
+.cmp tr.cmp-new td { background: var(--good-soft); }
+.cmp tr.cmp-removed td { background: var(--bad-soft); }
+.tag.cmp-same { background: var(--surface-2); color: var(--text-2); }
+.tag.cmp-changed { background: var(--warn-soft); color: var(--warn); }
+.tag.cmp-new { background: var(--good-soft); color: var(--good); }
+.tag.cmp-removed { background: var(--bad-soft); color: var(--bad); }
