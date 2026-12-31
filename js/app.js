@@ -14,7 +14,7 @@
     rows: [],            // 现在的打铃列表
     lastGenerated: null, // 上次按「生成」得到的列表
     startText: '08:00',
-    lateDays: 31,        // 晚开始的星期（位元，一至五）
+    lateDays: C.DEFAULT_LATE_DAYS, // 晚开始的星期（位元）；每次打开网页都回到默认（只有星期一）
     tt: null,            // 目前一星期的时间表（buildWeek，用来判断每条铃是哪一类）
     music: {}            // 每一类的音乐 { class, dismiss, morning, close }；空白 = 和上课一样
   };
@@ -214,7 +214,7 @@
 
   function saveDraft() {
     lsSet(DRAFT_KEY, JSON.stringify({
-      v: 2, baseName: state.baseName, base: state.base, startText: state.startText, lateDays: state.lateDays, music: state.music,
+      v: 2, baseName: state.baseName, base: state.base, startText: state.startText, music: state.music,
       rows: state.rows.map(function (r) { var o = Object.assign({}, r); delete o.uid; return o; })
     }));
   }
@@ -511,10 +511,8 @@
       if (!loadFile(JSON.stringify(d.base), d.baseName || '上次的底稿', true)) return false;
       state.music = d.music || {};
       state.startText = d.startText || '08:00';
-      state.lateDays = d.lateDays == null ? C.MON_FRI : d.lateDays;
       showMusic();
       $('startTime').value = state.startText;
-      showLateDays(state.lateDays);
       state.rows = d.rows.map(withUid);
       assignRoles(state.rows);
       return true;

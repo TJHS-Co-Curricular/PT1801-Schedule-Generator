@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号唯一来源
-  var APP_VERSION = '1.2.0';
+  var APP_VERSION = '1.2.1';
   var APP_TITLE = 'PT1801 打铃时间表';
 
   // ---------- 星期（PT1801 的 recurrence 位元）----------
@@ -20,6 +20,7 @@
   var DEFAULT_DURATION = 35;          // 每节默认 35 分钟
   var REDUCE_STEP = 5;                // 晚开始时，每晚 5 分钟，轮流从各节扣 5 分钟
   var MIN_PERIOD = 10;                // 扣到少于 10 分钟就不允许
+  var DEFAULT_LATE_DAYS = 1;          // 晚开始默认只有星期一，有需要才勾其它天（维护者定 2026-12-31）
 
   var D = DEFAULT_DURATION;
   var TIMETABLES = {
@@ -172,7 +173,7 @@
   // 一星期（一至五）的时间表：lateDays（位元）里的星期从 startMin 开始，其它天照平常 08:00
   // 回传 { ok, error, startMin, lateDays, delayed, days: [一..五 的时间表], main: 显示用（平日）, thu: 星期四（晚开始时才有）}
   function buildWeek(startMin, lateDays) {
-    if (lateDays == null) lateDays = MON_FRI;
+    if (lateDays == null) lateDays = DEFAULT_LATE_DAYS;
     var base = buildTimetable(startMin);
     if (!base.ok) return base;
     var days = [];
@@ -508,7 +509,7 @@
   App.core = {
     APP_VERSION: APP_VERSION, APP_TITLE: APP_TITLE,
     DAY_NAMES: DAY_NAMES, MON_FRI: MON_FRI, SAT: SAT, MON_SAT: MON_SAT, THU: THU,
-    DEFAULT_START: DEFAULT_START, PERIOD0_START: PERIOD0_START, MUSIC_MAX_BYTES: MUSIC_MAX_BYTES,
+    DEFAULT_START: DEFAULT_START, DEFAULT_LATE_DAYS: DEFAULT_LATE_DAYS, PERIOD0_START: PERIOD0_START, MUSIC_MAX_BYTES: MUSIC_MAX_BYTES,
     TIMETABLES: TIMETABLES, FIXED_BELLS: FIXED_BELLS,
     pad2: pad2, fmtMin: fmtMin, fmtSec: fmtSec, parseTime: parseTime, daysText: daysText,
     buildTimetable: buildTimetable, buildWeek: buildWeek, buildBells: buildBells, timePoints: timePoints, timeBells: timeBells,

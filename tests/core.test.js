@@ -120,6 +120,14 @@ test('星期四少一节课，15:20 放学；晚开始也不变（维护者 2026
   assert.deepStrictEqual(at(C.buildBells(C.buildWeek(480), M), '15:55').map(x => x[0]), [23]);
 });
 
+test('晚开始默认只有星期一（维护者定 2026-12-31）', () => {
+  assert.strictEqual(C.DEFAULT_LATE_DAYS, 1);
+  assert.strictEqual(C.buildWeek(C.parseTime('0830')).lateDays, 1);
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const box = html.slice(html.indexOf('id="lateDays"'), html.indexOf('</span>\n', html.indexOf('id="lateDays"')));
+  assert.deepStrictEqual([...box.matchAll(/data-d="(\d)"( checked)?/g)].map(m => m[1] + (m[2] ? '✓' : '')), ['0✓', '1', '2', '3', '4']);
+});
+
 test('只有星期一晚开始：只改星期一的铃，星期二至五照平常（维护者 2026-12-31）', () => {
   const M = { class: '甲', dismiss: '乙' };
   const normal = C.buildBells(C.buildWeek(480), M);
@@ -148,7 +156,7 @@ test('放学、晨读、关门用自己的音乐；下课、小休和上课同�
   assert.strictEqual(at('17:45'), '丁/一至五');
   assert.strictEqual(at('18:00'), '丁/一至五');
   // 晚开始，放学时间不变，还是放学音乐
-  const late = C.buildBells(C.buildWeek(C.parseTime('0830')), M);
+  const late = C.buildBells(C.buildWeek(C.parseTime('0830'), 31), M);
   assert.strictEqual(late.filter(b => C.fmtSec(b.time) === '15:55')[0].music, '乙');
   // 空白 = 和上课一样
   assert.deepStrictEqual(C.buildBells(C.buildWeek(480), { class: '甲' }), C.buildBells(C.buildWeek(480), '甲'));
@@ -186,7 +194,7 @@ test('导出文件名照设备格式 PT1801_MkII_DD-MMM-YY.json', () => {
 
 test('晚开始时平日的铃和星期六放学铃同时间、不同音乐：分开两条，名称不重复', () => {
   // 08:30 开始：平日 10:30 换节，和星期六 10:30 放学铃同时间、音乐不同
-  const bells = C.buildBells(C.buildWeek(C.parseTime('0830')), { class: '甲', dismiss: '乙' });
+  const bells = C.buildBells(C.buildWeek(C.parseTime('0830'), 31), { class: '甲', dismiss: '乙' });
   const at = bells.filter(b => C.fmtSec(b.time) === '10:30');
   assert.deepStrictEqual(at.map(b => [b.days, b.music]), [[31, '甲'], [32, '乙']]);
   assert.strictEqual(C.validateRows(bells).errors.length, 0);

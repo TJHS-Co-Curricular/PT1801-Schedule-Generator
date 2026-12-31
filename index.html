@@ -38,10 +38,10 @@
                 <div class="late-days">晚开始的星期（没勾的天照平常 08:00）
                     <span class="days" id="lateDays">
                         <label><input type="checkbox" data-d="0" checked><span>一</span></label>
-                        <label><input type="checkbox" data-d="1" checked><span>二</span></label>
-                        <label><input type="checkbox" data-d="2" checked><span>三</span></label>
-                        <label><input type="checkbox" data-d="3" checked><span>四</span></label>
-                        <label><input type="checkbox" data-d="4" checked><span>五</span></label>
+                        <label><input type="checkbox" data-d="1"><span>二</span></label>
+                        <label><input type="checkbox" data-d="2"><span>三</span></label>
+                        <label><input type="checkbox" data-d="3"><span>四</span></label>
+                        <label><input type="checkbox" data-d="4"><span>五</span></label>
                     </span>
                 </div>
                 <button type="button" id="generateBtn" class="btn primary">生成时间表和打铃</button>
@@ -62,7 +62,7 @@
                 </label>
             </div>
             <p class="hint">输入 24 小时制，例如 <code>0830</code> 或 <code>08:30</code>。晚开始时，每晚 5 分钟，轮流从各节扣 5 分钟，<b>放学时间不变</b>（一、二、三、五 15:55；星期四少一节，15:20）。
-                只勾晚开始的那几天（例：只有星期一晚开始，就只勾「一」），其它天的铃照平常。
+                默认只勾星期一；其它天也晚开始时才勾那一天，没勾的天照平常。
                 音乐要填 PT1801 里<b>完全一样</b>的文件名（例：<code>02-上课钟声-快版</code>）。
                 放学、晨读、关门留空白，就和上课一样。<br>
                 下面打铃列表的每一条铃只选<b>铃声</b>（上课 / 放学 / 晨读 / 关门），音乐文件名照这里填的。
