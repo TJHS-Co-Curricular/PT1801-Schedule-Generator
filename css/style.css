@@ -274,3 +274,14 @@ a.btn.primary { color: var(--on-accent); }
 /* 进阶页：设置卡横跨两栏 */
 .bells-page .adv-top { grid-column: 1 / -1; }
 .base-row { margin: 12px 0 0; }
+
+/* 首页：左边三步，右边说明（1.7.0） */
+@media screen and (min-width: 1100px) {
+  body[data-page="home"] main { max-width: 1640px; display: grid; grid-template-columns: minmax(0, 1fr) 340px;
+    column-gap: 16px; align-items: start; }
+  body[data-page="home"] main > * { grid-column: 1; }
+  body[data-page="home"] #sec-help { grid-column: 2; grid-row: 1 / span 20; position: sticky; top: 64px;
+    max-height: calc(100vh - 80px); overflow: auto; font-size: 13.5px; }
+  body[data-page="home"] #sec-help ol { padding-left: 18px; line-height: 1.7; }
+  body[data-page="home"] #sec-help li { margin-bottom: 4px; }
+}
