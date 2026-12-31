@@ -140,7 +140,13 @@ table.bells { width: 100%; border-collapse: collapse; }
 .bells input.time { width: 72px; font-family: var(--mono); }
 .bells input.title { width: 170px; }
 .bells input.music { width: 100%; min-width: 220px; }
-.bells td.music-cell { width: 40%; }
+.bells td.music-cell { width: 36%; }
+.bells .music-fixed { color: var(--text-2); }
+.bells select.role { min-width: 96px; }
+.bells select.role-dismiss { background: var(--warn-soft); color: var(--warn); }
+.bells select.role-morning, .bells select.role-close { background: var(--surface-2); }
+.bells select.role-other { border-style: dashed; }
+h3.sub { margin: 14px 0 0; font-size: 14px; color: var(--text-2); }
 .days { display: inline-flex; gap: 2px; }
 .days label { cursor: pointer; position: relative; }
 .days input { position: absolute; opacity: 0; pointer-events: none; }
@@ -150,8 +156,6 @@ table.bells { width: 100%; border-collapse: collapse; }
 .days input:focus-visible + span { outline: 2px solid var(--accent-ink); }
 .tag { display: inline-block; font-size: 12px; padding: 1px 6px; border-radius: 4px; background: var(--surface-2); color: var(--text-2); }
 .tag.auto { background: var(--accent-soft); color: var(--accent-ink); }
-.tag.recess { background: var(--warn-soft); color: var(--warn); }
-.tag.break { background: var(--good-soft); color: var(--good); }
 .tag.custom { background: var(--good-soft); color: var(--good); }
 
 .problems { margin: 10px 0 0; padding-left: 20px; line-height: 1.7; }

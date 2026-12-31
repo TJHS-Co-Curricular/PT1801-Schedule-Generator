@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号唯一来源
-  var APP_VERSION = '1.0.0';
+  var APP_VERSION = '1.1.0';
   var APP_TITLE = 'PT1801 打铃时间表';
 
   // ---------- 星期（PT1801 的 recurrence 位元）----------
@@ -67,21 +67,21 @@
   };
 
   // ---------- 打铃规则（由原 PT1801 文件整理，08:00 开始时完全等于原文件）----------
-  // 固定的铃：不随上课时间改变
+  // 固定的铃：不随上课时间改变。cat = 用哪一类音乐（照 2026-12-31 的设备文件，维护者提供）
   var FIXED_BELLS = [
-    { time: '07:15', days: MON_SAT },
-    { time: '07:25', days: MON_FRI },
-    { time: '07:30', days: MON_SAT },
-    { time: '07:45', days: MON_SAT },
-    { time: '08:00', days: SAT },
-    { time: '08:20', days: SAT },
-    { time: '09:30', days: SAT },
-    { time: '10:00', days: SAT },
-    { time: '10:30', days: SAT },
-    { time: '11:00', days: SAT },
-    { time: '13:00', days: SAT },
-    { time: '17:45', days: MON_FRI },
-    { time: '18:00', days: MON_FRI }
+    { time: '07:15', days: MON_SAT, cat: 'morning' },
+    { time: '07:25', days: MON_FRI, cat: 'class' },
+    { time: '07:30', days: MON_SAT, cat: 'class' },
+    { time: '07:45', days: MON_SAT, cat: 'class' },
+    { time: '08:00', days: SAT, cat: 'class' },
+    { time: '08:20', days: SAT, cat: 'class' },
+    { time: '09:30', days: SAT, cat: 'class' },
+    { time: '10:00', days: SAT, cat: 'class' },
+    { time: '10:30', days: SAT, cat: 'dismiss' },
+    { time: '11:00', days: SAT, cat: 'class' },
+    { time: '13:00', days: SAT, cat: 'dismiss' },
+    { time: '17:45', days: MON_FRI, cat: 'close' },
+    { time: '18:00', days: MON_FRI, cat: 'close' }
   ];
   // 第一个下课结束前几分钟打预备铃（原文件 09:35）
   var RECESS_WARN_MINUTES = 5;
@@ -164,8 +164,10 @@
   }
 
   // ---------- 由时间表生成打铃列表 ----------
-  // 铃的类别：class = 上课 / 换节 / 放学 / 预备铃；recess = 下课；break = 小休；fixed = 固定的铃
-  var CATEGORY_NAMES = { 'class': '上课', recess: '下课', 'break': '小休', fixed: '固定' };
+  // 铃的类别（= 用哪一类音乐，维护者定 2026-12-31：下课、小休不另外分，和上课同一个音乐）
+  // class = 上课 / 下课 / 小休 / 换节 / 预备铃；dismiss = 放学；morning = 晨读；close = 关门
+  var CATEGORIES = ['class', 'dismiss', 'morning', 'close'];
+  var CATEGORY_NAMES = { 'class': '上课', dismiss: '放学', morning: '晨读', close: '关门' };
 
   // 星期一至五按时间表打的铃：{ 分钟: { cat, tag } }
   // 同一时间初中、高中不一样时（例 11:30 初中下课、高中换节）：下课 > 小休 > 上课
@@ -200,7 +202,7 @@
       else if (sb) tag = 'SeniorBreak';
       else if (je && !se) tag = 'JuniorClass';
       else if (se && !je) tag = 'SeniorClass';
-      var cat = (jb || sb) ? 'recess' : (p.junior.breakStart || p.senior.breakStart) ? 'break' : 'class';
+      var cat = (p.junior.end || p.senior.end) ? 'dismiss' : 'class';
       out[min] = { cat: cat, tag: tag };
     });
     if (firstRecessEnd !== null) {
@@ -210,11 +212,11 @@
     return out;
   }
 
-  // music：一个文件名（全部一样），或 { class, recess, break }（空白 = 和 class 一样）
+  // music：一个文件名（全部一样），或 { class, dismiss, morning, close }（空白 = 和 class 一样）
   function musicFor(music, cat) {
     if (typeof music === 'string') return music;
     var m = music || {};
-    return (cat === 'recess' && m.recess) || (cat === 'break' && m['break']) || m['class'] || '';
+    return (cat !== 'class' && m[cat]) || m['class'] || '';
   }
 
   // 一条铃属于哪一类（用来显示和「按类别套用音乐」）；认不出来回传 ''
@@ -225,16 +227,60 @@
       if (p) return p.cat;
     }
     for (var i = 0; i < FIXED_BELLS.length; i++) {
-      if (parseTime(FIXED_BELLS[i].time) === min && (FIXED_BELLS[i].days & days)) return 'fixed';
+      if (parseTime(FIXED_BELLS[i].time) === min && (FIXED_BELLS[i].days & days)) return FIXED_BELLS[i].cat;
     }
     return '';
   }
 
-  // 回传 [{ time(秒), days, title, music, kind, cat }]，按时间排序；同一时间同一音乐的会合并星期
+  // 从文件的打铃找出每一类最常用的音乐：{ class, dismiss, morning, close }（找不到的是空白）
+  function musicByCategory(tt, rows) {
+    var count = {}, out = {};
+    CATEGORIES.forEach(function (c) { count[c] = {}; out[c] = ''; });
+    rows.forEach(function (r) {
+      if (!r.music) return;
+      var c = categoryOf(tt, r.time, r.days);
+      if (!c) return;
+      count[c][r.music] = (count[c][r.music] || 0) + 1;
+    });
+    CATEGORIES.forEach(function (c) {
+      var n = 0;
+      Object.keys(count[c]).forEach(function (m) { if (count[c][m] > n) { n = count[c][m]; out[c] = m; } });
+    });
+    if (!out['class']) out['class'] = commonMusic(rows);
+    return out;
+  }
+
+  // ---------- 铃声角色（维护者定 2026-12-31）----------
+  // 每条铃选一个角色（上课 / 放学 / 晨读 / 关门），音乐文件名由角色决定，不会因为文件名打错而没声音。
+  // role = '' 表示「其它」：自己填文件名
+  // 猜一条铃的角色：先按时间认（时间表 / 固定的铃），认不出就看文件名是不是某个角色的音乐
+  function guessRole(tt, row, music) {
+    if (row.rawTasks) return '';
+    var cat = categoryOf(tt, row.time, row.days);
+    if (cat) return cat;
+    for (var i = 0; i < CATEGORIES.length; i++) {
+      var c = CATEGORIES[i];
+      if (row.music && musicFor(music, c) === row.music) return c;
+    }
+    return '';
+  }
+
+  // 按角色把音乐填进每一条铃（role = '' 和不是播放音乐的不动）；回传改了几条
+  function applyRoles(rows, music) {
+    var n = 0;
+    rows.forEach(function (r) {
+      if (!r.role || r.rawTasks) return;
+      var want = musicFor(music, r.role);
+      if (r.music !== want) { r.music = want; n++; }
+    });
+    return n;
+  }
+
+  // 回传 [{ time(秒), days, title, music, kind, cat, role }]，按时间排序；同一时间同一音乐的会合并星期
   function buildBells(tt, music) {
     var list = [];
     FIXED_BELLS.forEach(function (b) {
-      list.push({ min: parseTime(b.time), days: b.days, kind: 'fixed', cat: 'fixed', tag: '' });
+      list.push({ min: parseTime(b.time), days: b.days, kind: 'fixed', cat: b.cat, tag: '' });
     });
     var points = timePoints(tt);
     Object.keys(points).forEach(function (k) {
@@ -259,7 +305,7 @@
         var title = fmtMin(b.min).replace(':', '.') + (b.tag ? '-' + b.tag : '');
         if (titles[title]) title += b.days === SAT ? '-Sat' : '-' + (titles[title] + 1); // 名称不能重复
         titles[title] = (titles[title] || 0) + 1;
-        return { time: b.min * 60, days: b.days, title: title, music: b.music, kind: b.kind, cat: b.cat };
+        return { time: b.min * 60, days: b.days, title: title, music: b.music, kind: b.kind, cat: b.cat, role: b.cat };
       });
   }
 
@@ -425,7 +471,9 @@
     TIMETABLES: TIMETABLES, FIXED_BELLS: FIXED_BELLS,
     pad2: pad2, fmtMin: fmtMin, fmtSec: fmtSec, parseTime: parseTime, daysText: daysText,
     buildTimetable: buildTimetable, buildBells: buildBells, timePoints: timePoints,
-    musicFor: musicFor, categoryOf: categoryOf, CATEGORY_NAMES: CATEGORY_NAMES,
+    musicFor: musicFor, categoryOf: categoryOf, musicByCategory: musicByCategory,
+    guessRole: guessRole, applyRoles: applyRoles,
+    CATEGORIES: CATEGORIES, CATEGORY_NAMES: CATEGORY_NAMES,
     encodeMusic: encodeMusic, decodeMusic: decodeMusic, musicBytes: musicBytes,
     parseDeviceFile: parseDeviceFile, commonMusic: commonMusic,
     validateRows: validateRows, buildDeviceFile: buildDeviceFile, sameRow: sameRow,

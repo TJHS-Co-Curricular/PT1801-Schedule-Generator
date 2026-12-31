@@ -37,20 +37,26 @@
                 </label>
                 <button type="button" id="generateBtn" class="btn primary">生成时间表和打铃</button>
             </div>
+            <h3 class="sub">铃声（每种铃用哪个音乐文件）</h3>
             <div class="form-row music-row">
-                <label class="grow">上课音乐（上课、换节、放学、预备铃、固定的铃）
+                <label class="grow">上课（也用于下课、小休、换节、预备铃）
                     <input type="text" id="defaultMusic" list="musicList" autocomplete="off">
                 </label>
-                <label class="grow">下课音乐
-                    <input type="text" id="recessMusic" list="musicList" autocomplete="off" placeholder="空白 = 和上课音乐一样">
+                <label class="grow">放学
+                    <input type="text" id="dismissMusic" list="musicList" autocomplete="off" placeholder="空白 = 和上课音乐一样">
                 </label>
-                <label class="grow">小休音乐
-                    <input type="text" id="breakMusic" list="musicList" autocomplete="off" placeholder="空白 = 和上课音乐一样">
+                <label class="grow">晨读
+                    <input type="text" id="morningMusic" list="musicList" autocomplete="off" placeholder="空白 = 和上课音乐一样">
+                </label>
+                <label class="grow">关门
+                    <input type="text" id="closeMusic" list="musicList" autocomplete="off" placeholder="空白 = 和上课音乐一样">
                 </label>
             </div>
             <p class="hint">输入 24 小时制，例如 <code>0830</code> 或 <code>08:30</code>。晚开始时，每晚 5 分钟，轮流从各节扣 5 分钟，放学时间不变。
-                音乐要填 PT1801 里<b>完全一样</b>的文件名（例：<code>03 上课钟声 快版</code>）。
-                下课、小休音乐留空白，就和上课音乐一样。改了音乐，按「生成」或下面的「按类别套用音乐」。</p>
+                音乐要填 PT1801 里<b>完全一样</b>的文件名（例：<code>02-上课钟声-快版</code>）。
+                放学、晨读、关门留空白，就和上课一样。<br>
+                下面打铃列表的每一条铃只选<b>铃声</b>（上课 / 放学 / 晨读 / 关门），音乐文件名照这里填的。
+                这里改了，所有选这种铃声的铃会一起换，不会因为某一条文件名打错而没声音。</p>
             <div id="confirmBar" class="confirm" hidden>
                 <span>打铃列表有你手动改过的地方，重新生成会把它们换掉。要继续吗？</span>
                 <button type="button" id="confirmYes" class="btn danger">换掉，重新生成</button>
@@ -72,7 +78,6 @@
             <h2>2. 打铃列表 <small id="bellCount"></small></h2>
             <div class="toolbar">
                 <button type="button" id="addBtn" class="btn">＋ 新增一条</button>
-                <button type="button" id="allMusicBtn" class="btn">按类别套用音乐</button>
                 <button type="button" id="resetBtn" class="btn">恢复为原文件</button>
                 <span class="spacer"></span>
                 <label class="filter">筛选
@@ -81,8 +86,10 @@
                         <option value="weekday">星期一至五</option>
                         <option value="sat">星期六</option>
                         <option value="sun">星期日</option>
-                        <option value="recess">只看下课铃</option>
-                        <option value="break">只看小休铃</option>
+                        <option value="dismiss">只看放学铃</option>
+                        <option value="morning">只看晨读铃</option>
+                        <option value="close">只看关门铃</option>
+                        <option value="other">只看「其它」铃声</option>
                         <option value="changed">只看和原文件不同的</option>
                     </select>
                 </label>
@@ -95,8 +102,8 @@
                             <th>时间</th>
                             <th>名称（设备上显示）</th>
                             <th>星期</th>
-                            <th>音乐</th>
-                            <th>类别</th>
+                            <th>铃声</th>
+                            <th>音乐文件</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -119,14 +126,15 @@
         <section id="sec-help" class="card noprint">
             <h2>说明</h2>
             <ol>
-                <li>页面一打开就载入学校目前的 PT1801 打铃设置（2026-12-29 的备份，已去掉设备序号）。要用最新的设置，先在 PT1801 软件导出，再按「导入别的 PT1801 文件」。</li>
+                <li>页面一打开就载入学校目前的 PT1801 打铃设置（31.12.2026 的备份，已去掉设备序号）。要用最新的设置，先在 PT1801 软件导出，再按「导入别的 PT1801 文件」。</li>
                 <li>在「开始上课」填时间，按「生成时间表和打铃」：上面的初中 / 高中时间表和下面的打铃列表会一起更新。</li>
-                <li>音乐分三类：<b>下课</b>（下课开始的铃）、<b>小休</b>（小休开始的铃）、<b>上课</b>（其它所有的铃，包括下课 / 小休结束的上课铃）。同一时间初中下课、高中换节（例 11:30）时，用下课音乐。</li>
-                <li>每一条铃都可以改<b>时间、名称、星期、音乐</b>，也可以新增或删除。和原文件不同的行会标黄。</li>
+                <li>铃声分四种：<b>上课</b>（上课、下课、小休、换节、预备铃都用它）、<b>放学</b>（平日 15:55、星期六 10:30 和 13:00）、<b>晨读</b>（07:15）、<b>关门</b>（17:45、18:00）。
+                    每种铃声的音乐文件名只在上面填一次；每条铃选铃声就好。特别的铃选「其它（自己填）」再填文件名。</li>
+                <li>每一条铃都可以改<b>时间、名称、星期、铃声</b>，也可以新增或删除。和原文件不同的行会标黄。</li>
                 <li>按「下载 JSON」，再用 PT1801 软件导入这个文件。<b>Restore 时只选恢复打铃排程（Schedules）</b>，不要恢复设备设置：内置底稿的设备序号是空的。</li>
                 <li>改到一半关掉网页也没关系，下次打开会自动接着用（只存在这台电脑的浏览器里）。</li>
             </ol>
-            <p class="hint">固定的铃（07:15、07:25、07:30、07:45、17:45、18:00 和星期六的铃）不随上课时间改变；星期一至五的上课 / 下课铃按时间表生成，第一个下课结束前 5 分钟打预备铃。
+            <p class="hint">固定的铃（07:15、07:25、07:30、07:45、17:45、18:00 和星期六的铃）不随上课时间改变；星期一至五的上课、下课、小休、放学铃按时间表生成，第一个下课结束前 5 分钟打预备铃。
                 所有资料只在你的浏览器里处理，不会上传到任何地方。</p>
         </section>
     </main>
