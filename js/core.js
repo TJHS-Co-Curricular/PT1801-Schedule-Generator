@@ -3,7 +3,7 @@
   'use strict';
 
   // 版本号唯一来源
-  var APP_VERSION = '1.1.0';
+  var APP_VERSION = '1.2.0';
   var APP_TITLE = 'PT1801 打铃时间表';
 
   // ---------- 星期（PT1801 的 recurrence 位元）----------
@@ -12,6 +12,7 @@
   var MON_FRI = 31;
   var SAT = 32;
   var MON_SAT = 63;
+  var THU = 8;
 
   // ---------- 时间表设置（照原 script.js，维护者定）----------
   var DEFAULT_START = 8 * 60;         // 默认 08:00 开始第一节
@@ -69,10 +70,10 @@
   // ---------- 打铃规则（由原 PT1801 文件整理，08:00 开始时完全等于原文件）----------
   // 固定的铃：不随上课时间改变。cat = 用哪一类音乐（照 2026-12-31 的设备文件，维护者提供）
   var FIXED_BELLS = [
-    { time: '07:15', days: MON_SAT, cat: 'morning' },
+    { time: '07:15', days: MON_SAT, cat: 'class' },
     { time: '07:25', days: MON_FRI, cat: 'class' },
     { time: '07:30', days: MON_SAT, cat: 'class' },
-    { time: '07:45', days: MON_SAT, cat: 'class' },
+    { time: '07:45', days: MON_SAT, cat: 'morning' },
     { time: '08:00', days: SAT, cat: 'class' },
     { time: '08:20', days: SAT, cat: 'class' },
     { time: '09:30', days: SAT, cat: 'class' },
@@ -83,6 +84,9 @@
     { time: '17:45', days: MON_FRI, cat: 'close' },
     { time: '18:00', days: MON_FRI, cat: 'close' }
   ];
+  // 星期四少一节课（没有第 11 节），15:20 放学（维护者 2026-12-31）。晚开始时只在 10 节里扣，放学时间一样不变
+  var THU_INDEX = 3;
+  var THU_VARIANT = { dropLast: 1, endTag: 'EndClass', title: '星期四' };
   // 第一个下课结束前几分钟打预备铃（原文件 09:35）
   var RECESS_WARN_MINUTES = 5;
 
@@ -131,7 +135,8 @@
 
   // ---------- 时间表 ----------
   // 回传 { ok, error, startMin, tables: { junior: { cells: [...] }, senior: ... } }
-  function buildTimetable(startMin) {
+  // variant = THU_VARIANT 时是星期四（少最后一节）
+  function buildTimetable(startMin, variant) {
     if (startMin == null) return { ok: false, error: '时间格式不对。请输入 24 小时制，例如 0800 或 08:00。' };
     if (startMin < PERIOD0_START) {
       return { ok: false, error: '开始上课时间不能早于 ' + fmtMin(PERIOD0_START) + '（第 0 节从 ' + fmtMin(PERIOD0_START) + ' 开始）。' };
@@ -142,6 +147,7 @@
     for (var k = 0; k < keys.length; k++) {
       var name = keys[k];
       var items = TIMETABLES[name].items;
+      if (variant && variant.dropLast) items = items.slice(0, items.length - variant.dropLast);
       var periodCount = items.filter(function (x) { return x.key === 'classPeriod'; }).length;
       var cut = new Array(periodCount).fill(0);
       for (var i = 0; i < delayed; i++) cut[i % periodCount] += 1;
@@ -153,14 +159,35 @@
         var len = it.value;
         if (it.key === 'classPeriod') { len = it.value - cut[p] * REDUCE_STEP; p++; }
         if (it.key === 'classPeriod' && len < MIN_PERIOD) {
-          return { ok: false, error: '开始得太晚：第 ' + it.label + ' 节只剩 ' + len + ' 分钟（最少 ' + MIN_PERIOD + ' 分钟）。请改早一点。' };
+          return { ok: false, error: '开始得太晚：' + (variant ? variant.title + '的' : '') + '第 ' + it.label + ' 节只剩 ' + len + ' 分钟（最少 ' + MIN_PERIOD + ' 分钟）。请改早一点。' };
         }
         cells.push({ key: it.key, label: it.label || '', start: t, end: t + len, minutes: len });
         t += len;
       }
       tables[name] = { title: TIMETABLES[name].title, titleEn: TIMETABLES[name].titleEn, cells: cells };
     }
-    return { ok: true, startMin: startMin, delayed: delayed, tables: tables };
+    return { ok: true, startMin: startMin, delayed: delayed, tables: tables, variant: variant || null };
+  }
+
+  // 一星期（一至五）的时间表：lateDays（位元）里的星期从 startMin 开始，其它天照平常 08:00
+  // 回传 { ok, error, startMin, lateDays, delayed, days: [一..五 的时间表], main: 显示用（平日）, thu: 星期四（晚开始时才有）}
+  function buildWeek(startMin, lateDays) {
+    if (lateDays == null) lateDays = MON_FRI;
+    var base = buildTimetable(startMin);
+    if (!base.ok) return base;
+    var days = [];
+    for (var i = 0; i < 5; i++) {
+      var late = (lateDays & (1 << i)) !== 0;
+      var tt = buildTimetable(late ? startMin : DEFAULT_START, i === THU_INDEX ? THU_VARIANT : null);
+      if (!tt.ok) return tt;
+      days.push(tt);
+    }
+    var thuLate = (lateDays & THU) && startMin !== DEFAULT_START;
+    return {
+      ok: true, startMin: startMin, lateDays: lateDays & MON_FRI, delayed: base.delayed, days: days,
+      main: (lateDays & MON_FRI & ~THU) ? base : buildTimetable(DEFAULT_START),
+      thu: thuLate ? days[THU_INDEX] : null
+    };
   }
 
   // ---------- 由时间表生成打铃列表 ----------
@@ -202,6 +229,7 @@
       else if (sb) tag = 'SeniorBreak';
       else if (je && !se) tag = 'JuniorClass';
       else if (se && !je) tag = 'SeniorClass';
+      else if ((p.junior.end || p.senior.end) && tt.variant && tt.variant.endTag) tag = tt.variant.endTag;
       var cat = (p.junior.end || p.senior.end) ? 'dismiss' : 'class';
       out[min] = { cat: cat, tag: tag };
     });
@@ -220,11 +248,25 @@
   }
 
   // 一条铃属于哪一类（用来显示和「按类别套用音乐」）；认不出来回传 ''
-  function categoryOf(tt, time, days) {
+  // 星期一至五按时间表打的铃：每天各算，再把同一时间、同一类别、同一名称的合并星期 → [{ min, days, cat, tag }]
+  function timeBells(week) {
+    var map = {}, out = [];
+    week.days.forEach(function (tt, i) {
+      var pts = timePoints(tt);
+      Object.keys(pts).forEach(function (k) {
+        var key = k + '|' + pts[k].cat + '|' + pts[k].tag;
+        if (!map[key]) { map[key] = { min: Number(k), days: 0, cat: pts[k].cat, tag: pts[k].tag }; out.push(map[key]); }
+        map[key].days |= 1 << i;
+      });
+    });
+    return out;
+  }
+
+  function categoryOf(week, time, days) {
     var min = Math.floor(time / 60);
-    if (days & MON_FRI) {
-      var p = timePoints(tt)[min];
-      if (p) return p.cat;
+    var auto = timeBells(week);
+    for (var j = 0; j < auto.length; j++) {
+      if (auto[j].min === min && (auto[j].days & days)) return auto[j].cat;
     }
     for (var i = 0; i < FIXED_BELLS.length; i++) {
       if (parseTime(FIXED_BELLS[i].time) === min && (FIXED_BELLS[i].days & days)) return FIXED_BELLS[i].cat;
@@ -233,12 +275,12 @@
   }
 
   // 从文件的打铃找出每一类最常用的音乐：{ class, dismiss, morning, close }（找不到的是空白）
-  function musicByCategory(tt, rows) {
+  function musicByCategory(week, rows) {
     var count = {}, out = {};
     CATEGORIES.forEach(function (c) { count[c] = {}; out[c] = ''; });
     rows.forEach(function (r) {
       if (!r.music) return;
-      var c = categoryOf(tt, r.time, r.days);
+      var c = categoryOf(week, r.time, r.days);
       if (!c) return;
       count[c][r.music] = (count[c][r.music] || 0) + 1;
     });
@@ -254,9 +296,9 @@
   // 每条铃选一个角色（上课 / 放学 / 晨读 / 关门），音乐文件名由角色决定，不会因为文件名打错而没声音。
   // role = '' 表示「其它」：自己填文件名
   // 猜一条铃的角色：先按时间认（时间表 / 固定的铃），认不出就看文件名是不是某个角色的音乐
-  function guessRole(tt, row, music) {
+  function guessRole(week, row, music) {
     if (row.rawTasks) return '';
-    var cat = categoryOf(tt, row.time, row.days);
+    var cat = categoryOf(week, row.time, row.days);
     if (cat) return cat;
     for (var i = 0; i < CATEGORIES.length; i++) {
       var c = CATEGORIES[i];
@@ -277,14 +319,13 @@
   }
 
   // 回传 [{ time(秒), days, title, music, kind, cat, role }]，按时间排序；同一时间同一音乐的会合并星期
-  function buildBells(tt, music) {
+  function buildBells(week, music) {
     var list = [];
     FIXED_BELLS.forEach(function (b) {
       list.push({ min: parseTime(b.time), days: b.days, kind: 'fixed', cat: b.cat, tag: '' });
     });
-    var points = timePoints(tt);
-    Object.keys(points).forEach(function (k) {
-      list.push({ min: Number(k), days: MON_FRI, kind: 'auto', cat: points[k].cat, tag: points[k].tag });
+    timeBells(week).forEach(function (b) {
+      list.push({ min: b.min, days: b.days, kind: 'auto', cat: b.cat, tag: b.tag });
     });
 
     // 合并同一时间、同一音乐的铃（音乐不同就分开两条）
@@ -466,11 +507,11 @@
 
   App.core = {
     APP_VERSION: APP_VERSION, APP_TITLE: APP_TITLE,
-    DAY_NAMES: DAY_NAMES, MON_FRI: MON_FRI, SAT: SAT, MON_SAT: MON_SAT,
+    DAY_NAMES: DAY_NAMES, MON_FRI: MON_FRI, SAT: SAT, MON_SAT: MON_SAT, THU: THU,
     DEFAULT_START: DEFAULT_START, PERIOD0_START: PERIOD0_START, MUSIC_MAX_BYTES: MUSIC_MAX_BYTES,
     TIMETABLES: TIMETABLES, FIXED_BELLS: FIXED_BELLS,
     pad2: pad2, fmtMin: fmtMin, fmtSec: fmtSec, parseTime: parseTime, daysText: daysText,
-    buildTimetable: buildTimetable, buildBells: buildBells, timePoints: timePoints,
+    buildTimetable: buildTimetable, buildWeek: buildWeek, buildBells: buildBells, timePoints: timePoints, timeBells: timeBells,
     musicFor: musicFor, categoryOf: categoryOf, musicByCategory: musicByCategory,
     guessRole: guessRole, applyRoles: applyRoles,
     CATEGORIES: CATEGORIES, CATEGORY_NAMES: CATEGORY_NAMES,

@@ -35,6 +35,15 @@
                 <label>开始上课（第一节）
                     <input type="text" id="startTime" value="08:00" inputmode="numeric" autocomplete="off" placeholder="08:00">
                 </label>
+                <div class="late-days">晚开始的星期（没勾的天照平常 08:00）
+                    <span class="days" id="lateDays">
+                        <label><input type="checkbox" data-d="0" checked><span>一</span></label>
+                        <label><input type="checkbox" data-d="1" checked><span>二</span></label>
+                        <label><input type="checkbox" data-d="2" checked><span>三</span></label>
+                        <label><input type="checkbox" data-d="3" checked><span>四</span></label>
+                        <label><input type="checkbox" data-d="4" checked><span>五</span></label>
+                    </span>
+                </div>
                 <button type="button" id="generateBtn" class="btn primary">生成时间表和打铃</button>
             </div>
             <h3 class="sub">铃声（每种铃用哪个音乐文件）</h3>
@@ -52,7 +61,8 @@
                     <input type="text" id="closeMusic" list="musicList" autocomplete="off" placeholder="空白 = 和上课音乐一样">
                 </label>
             </div>
-            <p class="hint">输入 24 小时制，例如 <code>0830</code> 或 <code>08:30</code>。晚开始时，每晚 5 分钟，轮流从各节扣 5 分钟，放学时间不变。
+            <p class="hint">输入 24 小时制，例如 <code>0830</code> 或 <code>08:30</code>。晚开始时，每晚 5 分钟，轮流从各节扣 5 分钟，<b>放学时间不变</b>（一、二、三、五 15:55；星期四少一节，15:20）。
+                只勾晚开始的那几天（例：只有星期一晚开始，就只勾「一」），其它天的铃照平常。
                 音乐要填 PT1801 里<b>完全一样</b>的文件名（例：<code>02-上课钟声-快版</code>）。
                 放学、晨读、关门留空白，就和上课一样。<br>
                 下面打铃列表的每一条铃只选<b>铃声</b>（上课 / 放学 / 晨读 / 关门），音乐文件名照这里填的。
@@ -127,14 +137,14 @@
             <h2>说明</h2>
             <ol>
                 <li>页面一打开就载入学校目前的 PT1801 打铃设置（31.12.2026 的备份，已去掉设备序号）。要用最新的设置，先在 PT1801 软件导出，再按「导入别的 PT1801 文件」。</li>
-                <li>在「开始上课」填时间，按「生成时间表和打铃」：上面的初中 / 高中时间表和下面的打铃列表会一起更新。</li>
-                <li>铃声分四种：<b>上课</b>（上课、下课、小休、换节、预备铃都用它）、<b>放学</b>（平日 15:55、星期六 10:30 和 13:00）、<b>晨读</b>（07:15）、<b>关门</b>（17:45、18:00）。
+                <li>在「开始上课」填时间，勾选哪几天晚开始（例：只有星期一就只勾「一」），按「生成时间表和打铃」：上面的初中 / 高中时间表和下面的打铃列表会一起更新。</li>
+                <li>铃声分四种：<b>上课</b>（上课、下课、小休、换节、预备铃都用它）、<b>放学</b>（平日 15:55、星期四 15:20、星期六 10:30 和 13:00）、<b>晨读</b>（07:45）、<b>关门</b>（17:45、18:00）。
                     每种铃声的音乐文件名只在上面填一次；每条铃选铃声就好。特别的铃选「其它（自己填）」再填文件名。</li>
                 <li>每一条铃都可以改<b>时间、名称、星期、铃声</b>，也可以新增或删除。和原文件不同的行会标黄。</li>
                 <li>按「下载 JSON」，再用 PT1801 软件导入这个文件。<b>Restore 时只选恢复打铃排程（Schedules）</b>，不要恢复设备设置：内置底稿的设备序号是空的。</li>
                 <li>改到一半关掉网页也没关系，下次打开会自动接着用（只存在这台电脑的浏览器里）。</li>
             </ol>
-            <p class="hint">固定的铃（07:15、07:25、07:30、07:45、17:45、18:00 和星期六的铃）不随上课时间改变；星期一至五的上课、下课、小休、放学铃按时间表生成，第一个下课结束前 5 分钟打预备铃。
+            <p class="hint">固定的铃（07:15、07:25、07:30、07:45、17:45、18:00 和星期六的铃）不随上课时间改变；星期一至五的上课、下课、小休、放学铃按时间表生成，第一个下课结束前 5 分钟打预备铃。放学时间不变：一、二、三、五 15:55；星期四少一节，15:20。
                 所有资料只在你的浏览器里处理，不会上传到任何地方。</p>
         </section>
     </main>

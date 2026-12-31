@@ -14,7 +14,8 @@
     rows: [],            // 现在的打铃列表
     lastGenerated: null, // 上次按「生成」得到的列表
     startText: '08:00',
-    tt: null,            // 目前的时间表（用来判断每条铃是哪一类）
+    lateDays: 31,        // 晚开始的星期（位元，一至五）
+    tt: null,            // 目前一星期的时间表（buildWeek，用来判断每条铃是哪一类）
     music: {}            // 每一类的音乐 { class, dismiss, morning, close }；空白 = 和上课一样
   };
   // 音乐输入框：类别 → [输入框 id, 名称]
@@ -77,8 +78,20 @@
   // ---------- 时间表 ----------
   function cellTime(c) { return C.fmtMin(c.start) + '<br>' + C.fmtMin(c.end); }
 
-  function renderTimetable(tt) {
-    state.tt = tt;
+  function renderTimetable(week) {
+    state.tt = week;
+    var html = ttHtml(week.main, '');
+    if (week.thu) html += ttHtml(week.thu, '（星期四）');
+    else html += '<p class="hint tt-note">星期四没有第 11 节，第 10 节下课 15:20 放学。</p>';
+    $('timetables').innerHTML = html;
+    var names = [];
+    for (var i = 0; i < 5; i++) if (week.lateDays & (1 << i)) names.push(C.DAY_NAMES[i]);
+    var late = week.delayed > 0 ? '（晚 ' + (week.delayed * 5) + ' 分钟，各节缩短；橙色字（打印时加底线）= 比平时短）' : '';
+    var who = week.startMin !== C.DEFAULT_START ? '　适用：星期' + (names.join('、') || '（没有）') + '，其它天照平常 ' + C.fmtMin(C.DEFAULT_START) : '';
+    $('printStart').textContent = '开始上课：' + C.fmtMin(week.startMin) + late + who;
+  }
+
+  function ttHtml(tt, suffix) {
     var html = '';
     ['junior', 'senior'].forEach(function (name) {
       var t = tt.tables[name];
@@ -93,12 +106,10 @@
         head += '<td class="' + cls + '">' + (isRecess ? '下课<br>Recess' : esc(c.label)) + '</td>';
         body += '<td class="' + cls + (short ? ' short' : '') + '" title="' + c.minutes + ' 分钟">' + cellTime(c) + '</td>';
       });
-      html += '<h3 class="tt-title">' + esc(t.title) + '<br>' + esc(t.titleEn) + '</h3>' +
+      html += '<h3 class="tt-title">' + esc(t.title + suffix) + '<br>' + esc(t.titleEn) + '</h3>' +
         '<table class="tt"><tr>' + head + '</tr><tr>' + body + '</tr></table>';
     });
-    $('timetables').innerHTML = html;
-    var late = tt.delayed > 0 ? '（晚 ' + (tt.delayed * 5) + ' 分钟，各节缩短；橙色字（打印时加底线）= 比平时短）' : '';
-    $('printStart').textContent = '开始上课：' + C.fmtMin(tt.startMin) + late;
+    return html;
   }
 
   // ---------- 打铃列表 ----------
@@ -109,8 +120,8 @@
   // 时间表（目前输入的开始时间，不对就用 08:00），用来猜铃声角色
   function currentTT() {
     if (state.tt) return state.tt;
-    var tt = C.buildTimetable(C.parseTime($('startTime').value) || C.DEFAULT_START);
-    return tt.ok ? tt : C.buildTimetable(C.DEFAULT_START);
+    var w = C.buildWeek(C.parseTime($('startTime').value) || C.DEFAULT_START, readLateDays());
+    return w.ok ? w : C.buildWeek(C.DEFAULT_START);
   }
 
   // 每条铃要有角色；没有的（文件读进来的、旧草稿）按时间 / 文件名猜，再按角色填音乐
@@ -203,7 +214,7 @@
 
   function saveDraft() {
     lsSet(DRAFT_KEY, JSON.stringify({
-      v: 2, baseName: state.baseName, base: state.base, startText: state.startText, music: state.music,
+      v: 2, baseName: state.baseName, base: state.base, startText: state.startText, lateDays: state.lateDays, music: state.music,
       rows: state.rows.map(function (r) { var o = Object.assign({}, r); delete o.uid; return o; })
     }));
   }
@@ -279,14 +290,35 @@
     return true;
   }
 
+  // 晚开始的星期（勾选框 → 位元）
+  function readLateDays() {
+    var mask = 0;
+    Array.prototype.forEach.call($('lateDays').querySelectorAll('input'), function (el) {
+      if (el.checked) mask |= 1 << Number(el.getAttribute('data-d'));
+    });
+    return mask;
+  }
+
+  function showLateDays(mask) {
+    Array.prototype.forEach.call($('lateDays').querySelectorAll('input'), function (el) {
+      el.checked = (mask & (1 << Number(el.getAttribute('data-d')))) !== 0;
+    });
+  }
+
   function readStart() {
     var input = $('startTime');
     var m = C.parseTime(input.value);
-    var tt = C.buildTimetable(m);
+    var lateDays = readLateDays();
+    if (m != null && m !== C.DEFAULT_START && !lateDays) {
+      showMsg('bad', '[错误] 开始上课不是 ' + C.fmtMin(C.DEFAULT_START) + '，请勾选是哪几天晚开始。', true);
+      return null;
+    }
+    var tt = C.buildWeek(m, lateDays);
     if (!tt.ok) { input.classList.add('bad'); showMsg('bad', '[错误] ' + tt.error, true); return null; }
     input.classList.remove('bad');
     input.value = C.fmtMin(m);
     state.startText = input.value;
+    state.lateDays = lateDays;
     return tt;
   }
 
@@ -479,8 +511,10 @@
       if (!loadFile(JSON.stringify(d.base), d.baseName || '上次的底稿', true)) return false;
       state.music = d.music || {};
       state.startText = d.startText || '08:00';
+      state.lateDays = d.lateDays == null ? C.MON_FRI : d.lateDays;
       showMusic();
       $('startTime').value = state.startText;
+      showLateDays(state.lateDays);
       state.rows = d.rows.map(withUid);
       assignRoles(state.rows);
       return true;
@@ -521,8 +555,8 @@
     $('printBtn').addEventListener('click', function () { window.print(); });
 
     var restored = restoreDraft();
-    var tt = C.buildTimetable(C.parseTime($('startTime').value) || C.DEFAULT_START);
-    if (!tt.ok) tt = C.buildTimetable(C.DEFAULT_START);
+    var tt = C.buildWeek(C.parseTime($('startTime').value) || C.DEFAULT_START, readLateDays());
+    if (!tt.ok) tt = C.buildWeek(C.DEFAULT_START);
     renderTimetable(tt);
 
     if (restored) {

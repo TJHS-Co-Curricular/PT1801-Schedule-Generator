@@ -85,43 +85,73 @@ test('读写合成文件：保留 deviceConfig，铃声内容不变', () => {
 // 原始备份只在维护者电脑上（不进 git）；网站用的底稿在 template/，去掉了设备序号
 const TEMPLATE = path.join(ROOT, 'PT1801_MkII_31-Dec-26.json');
 const SITE_TEMPLATE = path.join(ROOT, 'template', 'PT1801_MkII_template.json');
-// 网站底稿（进 git）= 2026-12-31 的设备文件，所以这个测试一定会跑
-// 待确认：底稿里星期六 08:20 / 09:30 / 10:00 / 11:00 还是旧文件名「03 上课钟声 快版」，
-// 生成时按上课铃用「02-上课钟声-快版」。维护者确认前，只允许这 4 条不同
-test('回归：08:00 生成的打铃 = 网站底稿（2026-12-31 设备文件）', () => {
-  const tt = C.buildTimetable(480);
+// 网站底稿（进 git）= 31.12.2026 的设备文件（维护者提供，序号已是空的），所以这个测试一定会跑
+test('回归：08:00 生成的打铃 = 网站底稿（时间、星期、音乐完全一样）', () => {
+  const tt = C.buildWeek(480);
   const res = C.parseDeviceFile(fs.readFileSync(SITE_TEMPLATE, 'utf8'));
   assert.ok(res.ok);
   const music = C.musicByCategory(tt, res.rows);
   assert.deepStrictEqual(music, { class: '02-上课钟声-快版', dismiss: '03-放学钟声', morning: '01-晨读铃', close: '04-关门钟声' });
   const bells = C.buildBells(tt, music);
-  assert.strictEqual(bells.length, 31);
-  const sig = r => C.fmtSec(r.time) + '|' + r.days + '|' + r.music;
-  const gen = bells.map(sig), file = res.rows.map(sig);
-  const onlyGen = gen.filter(x => !file.includes(x)).sort();
-  const onlyFile = file.filter(x => !gen.includes(x)).sort();
-  const SAT_OLD = ['08:20', '09:30', '10:00', '11:00'];
-  assert.deepStrictEqual(onlyFile, SAT_OLD.map(t => t + '|32|03 上课钟声 快版'));
-  assert.deepStrictEqual(onlyGen, SAT_OLD.map(t => t + '|32|02-上课钟声-快版'));
+  const sig = rows => rows.map(r => r.time + '|' + r.days + '|' + r.music).sort();
+  assert.deepStrictEqual(sig(bells), sig(res.rows));
+  assert.strictEqual(bells.length, 32);
+  // 名称也和底稿一样
+  assert.deepStrictEqual(bells.map(b => b.title).sort(), res.rows.map(r => r.title).sort());
+});
+
+test('星期四少一节课，15:20 放学；晚开始也不变（维护者 2026-12-31）', () => {
+  const M = { class: '甲', dismiss: '乙' };
+  const at = (bells, t) => bells.filter(b => C.fmtSec(b.time) === t).map(b => [b.days, b.music, b.title]);
+  assert.deepStrictEqual(at(C.buildBells(C.buildWeek(480), M), '15:20'), [[8, '乙', '15.20-EndClass'], [23, '甲', '15.20']]);
+  // 一至五都晚开始 09:00：星期四只有 10 节，还是 15:20 放学；其它天 15:55
+  const w = C.buildWeek(C.parseTime('0900'), 31);
+  assert.ok(w.ok);
+  assert.strictEqual(C.fmtMin(w.days[3].tables.junior.cells.slice(-1)[0].end), '15:20');
+  assert.strictEqual(C.fmtMin(w.days[3].tables.senior.cells.slice(-1)[0].end), '15:20');
+  assert.strictEqual(C.fmtMin(w.days[0].tables.junior.cells.slice(-1)[0].end), '15:55');
+  assert.strictEqual(w.days[3].tables.junior.cells.filter(c => c.key === 'classPeriod').length, 10);
+  const late = C.buildBells(w, M);
+  assert.deepStrictEqual(at(late, '15:20').map(x => x.slice(0, 2)), [[8, '乙']]);
+  assert.strictEqual(C.validateRows(late).errors.length, 0);
+  assert.strictEqual(C.validateRows(late).warnings.length, 0);
+  // 15:55 放学铃只打星期一、二、三、五（维护者定 2026-12-31）
+  assert.deepStrictEqual(at(late, '15:55').map(x => x[0]), [23]);
+  assert.deepStrictEqual(at(C.buildBells(C.buildWeek(480), M), '15:55').map(x => x[0]), [23]);
+});
+
+test('只有星期一晚开始：只改星期一的铃，星期二至五照平常（维护者 2026-12-31）', () => {
+  const M = { class: '甲', dismiss: '乙' };
+  const normal = C.buildBells(C.buildWeek(480), M);
+  const mon = C.buildBells(C.buildWeek(C.parseTime('0830'), 1), M);
+  // 把每条铃拆成「星期 + 时间 + 音乐」比较
+  const perDay = (bells, d) => bells.filter(b => b.days & (1 << d)).map(b => C.fmtSec(b.time) + '|' + b.music).sort();
+  for (let d = 1; d < 7; d++) assert.deepStrictEqual(perDay(mon, d), perDay(normal, d), '星期' + C.DAY_NAMES[d] + '不应改变');
+  assert.notDeepStrictEqual(perDay(mon, 0), perDay(normal, 0));
+  assert.ok(perDay(mon, 0).includes('08:30|甲'));
+  assert.ok(!perDay(mon, 0).includes('08:35|甲'));
+  assert.ok(perDay(mon, 0).includes('15:55|乙')); // 放学时间不变
+  assert.strictEqual(C.validateRows(mon).errors.length, 0);
 });
 
 test('放学、晨读、关门用自己的音乐；下课、小休和上课同一个（维护者定 2026-12-31）', () => {
   const M = { class: '甲', dismiss: '乙', morning: '丙', close: '丁' };
-  const bells = C.buildBells(C.buildTimetable(480), M);
+  const bells = C.buildBells(C.buildWeek(480), M);
   const at = t => bells.filter(b => C.fmtSec(b.time) === t).map(b => b.music + '/' + C.daysText(b.days)).join(',');
-  assert.strictEqual(at('07:15'), '丙/一至六');
+  assert.strictEqual(at('07:15'), '甲/一至六');
+  assert.strictEqual(at('07:45'), '丙/一至六');            // 晨读
   assert.strictEqual(at('09:10'), '甲/一至五');            // 下课
   assert.strictEqual(at('10:50'), '甲/一至五');            // 小休
-  assert.strictEqual(at('15:55'), '乙/一至五');            // 平日放学
+  assert.strictEqual(at('15:55'), '乙/一、二、三、五');    // 平日放学（星期四 15:20 放学）
   assert.strictEqual(at('10:30'), '乙/六');                // 星期六放学
   assert.strictEqual(at('13:00'), '乙/六');
   assert.strictEqual(at('17:45'), '丁/一至五');
   assert.strictEqual(at('18:00'), '丁/一至五');
   // 晚开始，放学时间不变，还是放学音乐
-  const late = C.buildBells(C.buildTimetable(C.parseTime('0830')), M);
+  const late = C.buildBells(C.buildWeek(C.parseTime('0830')), M);
   assert.strictEqual(late.filter(b => C.fmtSec(b.time) === '15:55')[0].music, '乙');
   // 空白 = 和上课一样
-  assert.deepStrictEqual(C.buildBells(C.buildTimetable(480), { class: '甲' }), C.buildBells(C.buildTimetable(480), '甲'));
+  assert.deepStrictEqual(C.buildBells(C.buildWeek(480), { class: '甲' }), C.buildBells(C.buildWeek(480), '甲'));
 });
 
 test('回归：没改动就导出 = 原文件逐字节相同（规格书·安全规则）', { skip: !fs.existsSync(TEMPLATE) }, () => {
@@ -156,25 +186,24 @@ test('导出文件名照设备格式 PT1801_MkII_DD-MMM-YY.json', () => {
 
 test('晚开始时平日的铃和星期六放学铃同时间、不同音乐：分开两条，名称不重复', () => {
   // 08:30 开始：平日 10:30 换节，和星期六 10:30 放学铃同时间、音乐不同
-  const bells = C.buildBells(C.buildTimetable(C.parseTime('0830')), { class: '甲', dismiss: '乙' });
+  const bells = C.buildBells(C.buildWeek(C.parseTime('0830')), { class: '甲', dismiss: '乙' });
   const at = bells.filter(b => C.fmtSec(b.time) === '10:30');
   assert.deepStrictEqual(at.map(b => [b.days, b.music]), [[31, '甲'], [32, '乙']]);
   assert.strictEqual(C.validateRows(bells).errors.length, 0);
 });
 
-test('铃声角色：底稿每条铃都认得出角色，套用后音乐都是角色的音乐（维护者定 2026-12-31）', () => {
-  const tt = C.buildTimetable(480);
+test('铃声角色：底稿每条铃都认得出角色，音乐都已经是角色的音乐（维护者定 2026-12-31）', () => {
+  const tt = C.buildWeek(480);
   const res = C.parseDeviceFile(fs.readFileSync(SITE_TEMPLATE, 'utf8'));
   const music = C.musicByCategory(tt, res.rows);
   res.rows.forEach(r => { r.role = C.guessRole(tt, r, music); });
   assert.ok(res.rows.every(r => r.role), '每条铃都要有角色');
-  const n = C.applyRoles(res.rows, music);
-  assert.strictEqual(n, 4); // 星期六旧文件名的 4 条被改成上课音乐
+  assert.strictEqual(C.applyRoles(res.rows, music), 0); // 底稿每条铃的音乐都已经是角色的音乐
   assert.ok(res.rows.every(r => r.music === C.musicFor(music, r.role)));
 });
 
 test('铃声角色：上面改一个音乐，选这个角色的铃一起换；「其它」不动', () => {
-  const tt = C.buildTimetable(480);
+  const tt = C.buildWeek(480);
   const rows = [
     { time: 57300, days: 31, title: '15.55', music: '旧放学' },          // 时间认得出 → 放学
     { time: 16 * 3600, days: 31, title: '16.00', music: '旧放学' },      // 时间认不出，文件名 = 放学音乐 → 放学
@@ -193,12 +222,15 @@ test('铃声角色：上面改一个音乐，选这个角色的铃一起换；�
 });
 
 test('categoryOf：按时间表认出每条铃的类别', () => {
-  const tt = C.buildTimetable(480);
+  const tt = C.buildWeek(480);
   assert.strictEqual(C.categoryOf(tt, C.parseTime('09:10') * 60, 31), 'class');
   assert.strictEqual(C.categoryOf(tt, C.parseTime('15:55') * 60, 31), 'dismiss');
   assert.strictEqual(C.categoryOf(tt, C.parseTime('08:00') * 60, 63), 'class');
   assert.strictEqual(C.categoryOf(tt, C.parseTime('08:20') * 60, 32), 'class');
-  assert.strictEqual(C.categoryOf(tt, C.parseTime('07:15') * 60, 63), 'morning');
+  assert.strictEqual(C.categoryOf(tt, C.parseTime('07:15') * 60, 63), 'class');
+  assert.strictEqual(C.categoryOf(tt, C.parseTime('07:45') * 60, 63), 'morning');
+  assert.strictEqual(C.categoryOf(tt, C.parseTime('15:20') * 60, 8), 'dismiss');
+  assert.strictEqual(C.categoryOf(tt, C.parseTime('15:20') * 60, 23), 'class');
   assert.strictEqual(C.categoryOf(tt, C.parseTime('13:00') * 60, 32), 'dismiss');
   assert.strictEqual(C.categoryOf(tt, C.parseTime('18:00') * 60, 31), 'close');
   assert.strictEqual(C.categoryOf(tt, C.parseTime('16:00') * 60, 31), '');
@@ -213,6 +245,10 @@ test('网站底稿：没有设备序号，其它和原始备份一样（维护�
   if (fs.existsSync(TEMPLATE)) {
     const orig = JSON.parse(fs.readFileSync(TEMPLATE, 'utf8'));
     orig.deviceConfig.deviceInfo.serialNumber = '';
+    // 唯一改过的：15:55 放学铃只打一二三五（维护者定 2026-12-31）
+    const s1555 = orig.schedules.find(x => x.title === '15.55');
+    assert.strictEqual(s1555.recurrence, 31);
+    s1555.recurrence = 23;
     assert.deepStrictEqual(site, orig);
   }
 });

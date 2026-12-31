@@ -182,3 +182,9 @@ h3.sub { margin: 14px 0 0; font-size: 14px; color: var(--text-2); }
   .card { border: 0; box-shadow: none; padding: 0; background: transparent; }
   .tt td { height: 52px; width: 58px; }
 }
+
+/* 晚开始的星期 */
+.late-days { display: flex; flex-direction: column; gap: 4px; color: var(--text-2); }
+.late-days .days label { display: inline-block; }
+.late-days .days span { width: 32px; height: 32px; }
+.tt-note { text-align: center; margin: 8px 0 0; }
